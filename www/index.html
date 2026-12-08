@@ -1,0 +1,3904 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#090e17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Control personal de tiempo</title>
+<style>
+  :root{
+    color-scheme: dark light;
+    --bg:#090e17; --sidebar:#0f192b; --card:#141e30; --text:#e2e8f0; --muted:#8294b0;
+    --border:#1f2e46; --primary:#06b6d4; --on-primary:#ffffff;
+    --ok:#10b981; --ok-bg:rgba(16,185,129,.15); --warn:#f59e0b; --warn-bg:rgba(245,158,11,.15);
+    --bad:#ef4444; --bad-bg:rgba(239,68,68,.15);
+    --shadow:0 4px 20px rgba(0,0,0,.5);
+    --topbar-h:64px;
+  }
+  *{ box-sizing:border-box; }
+  html{ -webkit-text-size-adjust:100%; }
+  body{ margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; font-size:16px; line-height:1.45; overflow-x:hidden; }
+
+  /* ===== TOPBAR ===== */
+  .topbar{ position:fixed; top:0; left:0; right:0; height:var(--topbar-h); display:flex; align-items:center; gap:12px; padding:0 16px; background:var(--sidebar); border-bottom:1px solid var(--border); z-index:100; box-shadow:var(--shadow); }
+  .topbar .btn-menu{ background:transparent; border:none; color:var(--text); font-size:1.6rem; cursor:pointer; padding:8px; border-radius:8px; display:flex; align-items:center; justify-content:center; }
+  .topbar .btn-menu:hover{ background:rgba(255,255,255,.05); }
+  .topbar .brand{ display:flex; align-items:center; gap:8px; font-weight:800; font-size:1.1rem; letter-spacing:-.02em; }
+  .topbar .spacer{ flex:1; }
+  .topbar .user-chip{ display:flex; align-items:center; gap:8px; padding:6px 14px; border-radius:12px; background:var(--card); border:1px solid var(--border); font-size:.85rem; font-weight:700; }
+  .topbar .user-icon{ background:var(--primary); color:#fff; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.75rem; }
+  .topbar .conn{ width:8px; height:8px; border-radius:50%; background:var(--ok); }
+  .topbar .conn.off{ background:var(--bad); animation:pulse 1.4s infinite; }
+
+  /* ===== SIDEBAR ===== */
+  .sidebar-overlay{ position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:199; opacity:0; visibility:hidden; transition:opacity .3s, visibility .3s; backdrop-filter:blur(2px); }
+  .sidebar-overlay.active{ opacity:1; visibility:visible; }
+  .sidebar{ position:fixed; top:0; left:0; bottom:0; width:280px; background:var(--sidebar); border-right:1px solid var(--border); z-index:200; transform:translateX(-100%); transition:transform .3s cubic-bezier(0.4,0,0.2,1); display:flex; flex-direction:column; overflow-y:auto; }
+  .sidebar.active{ transform:translateX(0); box-shadow:4px 0 24px rgba(0,0,0,.5); }
+  .sidebar-header{ padding:24px 20px; display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--border); margin-bottom:10px; }
+  .sidebar-header .logo{ background:var(--primary); color:#fff; width:38px; height:38px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1.4rem; }
+  .sidebar-header h2{ margin:0; font-size:1.2rem; font-weight:800; letter-spacing:-.02em; }
+  .sidebar .nav-item{ display:flex; align-items:center; gap:14px; margin:4px 12px; padding:12px 16px; border-radius:12px; cursor:pointer; border:none; background:transparent; color:var(--muted); font:inherit; font-weight:700; font-size:.95rem; text-align:left; width:calc(100% - 24px); transition:all .2s; }
+  .sidebar .nav-item:hover{ background:rgba(255,255,255,.05); color:var(--text); }
+  .sidebar .nav-item.active{ background:var(--primary); color:var(--on-primary); box-shadow:0 4px 12px rgba(6,182,212,.3); }
+  .sidebar .nav-item .ico{ font-size:1.2rem; flex-shrink:0; width:24px; text-align:center; }
+  .sidebar .nav-sep{ height:1px; background:var(--border); margin:12px 20px; }
+  .sidebar .nav-title{ font-size:.7rem; font-weight:800; letter-spacing:.1em; color:var(--muted); text-transform:uppercase; padding:10px 24px 6px; }
+
+  /* ===== MAIN ===== */
+  .main{ padding:calc(var(--topbar-h) + 20px) 16px calc(40px + env(safe-area-inset-bottom)); min-height:100vh; max-width:1200px; margin:0 auto; }
+  .view{ display:none; animation:fadeIn .3s ease; }
+  .view.active{ display:block; }
+  @keyframes fadeIn{ from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);} }
+  .view-head{ margin-bottom:20px; }
+  .view-head h1{ font-size:1.5rem; margin:0; font-weight:800; letter-spacing:-.02em; }
+  .view-head p{ margin:4px 0 0; color:var(--muted); font-size:.9rem; }
+
+  /* ===== CARDS Y GRID ===== */
+  .card{ background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; box-shadow:var(--shadow); margin-bottom:16px; }
+  .card h2{ font-size:1.1rem; margin:0 0 16px; font-weight:800; }
+  .grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; }
+
+  /* ===== KPIs ===== */
+  .kpi-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:16px; }
+  .kpi{ background:var(--card); border:1px solid var(--border); border-radius:16px; padding:16px; box-shadow:var(--shadow); position:relative; overflow:hidden; }
+  .kpi .kpi-ico{ position:absolute; top:12px; right:14px; font-size:1.5rem; opacity:.2; }
+  .kpi .kpi-k{ font-size:.75rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
+  .kpi .kpi-v{ font-size:1.8rem; font-weight:800; margin-top:6px; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .kpi .kpi-sub{ font-size:.8rem; color:var(--muted); font-weight:600; margin-top:4px; }
+  .kpi.kpi-primary{ border-color:var(--primary); }
+  .kpi.kpi-primary .kpi-v{ color:var(--primary); }
+  .kpi.kpi-ok{ border-color:var(--ok); background:var(--ok-bg); }
+  .kpi.kpi-ok .kpi-v{ color:var(--ok); }
+  .kpi.kpi-warn{ border-color:var(--warn); background:var(--warn-bg); }
+  .kpi.kpi-warn .kpi-v{ color:var(--warn); }
+  .kpi.kpi-bad{ border-color:var(--bad); background:var(--bad-bg); }
+  .kpi.kpi-bad .kpi-v{ color:var(--bad); }
+
+  /* ===== CRONÓMETRO ACTIVO ===== */
+  .timer-active{ background:linear-gradient(135deg, var(--warn-bg), var(--card)); border:2px solid var(--warn); border-radius:18px; padding:20px; box-shadow:var(--shadow); margin-bottom:16px; }
+  .timer-active .ta-head{ display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .timer-active .ta-title{ font-weight:800; font-size:1.1rem; }
+  .timer-active .ta-owner{ font-size:.85rem; color:var(--muted); font-weight:600; margin-top:2px; }
+  .timer-active .ta-time{ font-size:2.8rem; font-weight:800; font-variant-numeric:tabular-nums; color:var(--warn); letter-spacing:-.02em; line-height:1; }
+  .timer-active .ta-actions{ display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+
+  /* ===== FORM ELEMENTS ===== */
+  label.field{ display:flex; flex-direction:column; gap:6px; font-size:.8rem; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:var(--muted); }
+  input[type="text"], input[type="password"], input[type="time"], input[type="date"], input[type="number"], select{ font:inherit; font-size:1rem; font-weight:500; padding:12px 14px; border-radius:12px; border:1px solid var(--border); background:var(--bg); color:var(--text); width:100%; -webkit-appearance:none; appearance:none; transition:border-color .2s; }
+  input:focus, select:focus{ outline:none; border-color:var(--primary); }
+  select{ background-image:linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position:calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size:5px 5px, 5px 5px; background-repeat:no-repeat; padding-right:34px; }
+  input[type="checkbox"]{ accent-color:var(--primary); width:20px; height:20px; }
+  .hint{ margin:10px 0 0; font-size:.85rem; color:var(--muted); }
+  .alert{ padding:12px 14px; border-radius:12px; font-weight:700; font-size:.9rem; border:1px solid var(--border); background:var(--bg); color:var(--text); margin:14px 0 0; }
+  .alert.ok{ background:var(--ok-bg); color:var(--ok); border-color:var(--ok); }
+  .alert.bad{ background:var(--bad-bg); color:var(--bad); border-color:var(--bad); }
+  .alert.warn{ background:var(--warn-bg); color:var(--warn); border-color:var(--warn); }
+  .alert:empty{ display:none; }
+
+  /* ===== BOTONES ===== */
+  .btn-primary{ font:inherit; font-size:1rem; font-weight:800; padding:14px 18px; border-radius:12px; border:none; background:var(--primary); color:var(--on-primary); cursor:pointer; transition:opacity .2s; }
+  .btn-primary:active{ opacity:.8; }
+  .btn-secondary{ font:inherit; font-size:.95rem; font-weight:800; padding:12px 16px; border-radius:12px; border:1px solid var(--border); background:var(--card); color:var(--text); cursor:pointer; }
+  .btn-mini{ font:inherit; font-size:.82rem; font-weight:800; padding:9px 12px; border-radius:10px; border:1px solid var(--border); background:var(--card); color:var(--text); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+  .btn-mini.danger{ color:var(--bad); border-color:var(--bad); background:transparent; }
+  .btn-mini.danger:active{ background:var(--bad-bg); }
+
+  /* ===== LISTAS ===== */
+  .lista{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; }
+  .lista > li.muted{ color:var(--muted); font-size:.9rem; padding:10px; text-align:center; }
+  .ops-list{ list-style:none; margin:0 0 14px; padding:0; display:flex; flex-direction:column; gap:8px; }
+  .op-item{ display:flex; align-items:center; gap:8px; padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--bg); cursor:pointer; transition:all .2s; }
+  .op-item:active{ background:rgba(255,255,255,.05); }
+  .op-item.active{ border-color:var(--primary); background:var(--card); box-shadow:0 0 0 1px var(--primary) inset; }
+  .op-item .op-name{ flex:1; font-weight:700; overflow-wrap:anywhere; }
+  .op-item .op-meta{ font-size:.75rem; color:var(--muted); font-weight:600; white-space:nowrap; }
+  .op-item.editing{ border-color:var(--primary); background:var(--card); cursor:default; }
+  .op-item input{ flex:1; padding:8px 10px; font-size:.9rem; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--text); font-family:inherit; }
+
+  /* ===== MONTAJES ===== */
+  .montaje{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:14px 16px; border:1px solid var(--border); border-radius:14px; background:var(--bg); transition:all .2s; }
+  .montaje.curso{ border-color:var(--warn); background:var(--warn-bg); box-shadow:0 0 0 1px var(--warn) inset; }
+  .montaje.hecho{ border-color:var(--ok); background:var(--ok-bg); box-shadow:0 0 0 1px var(--ok) inset; cursor:not-allowed; }
+  .montaje.hecho .m-nombre{ color:var(--ok); }
+  .montaje.hecho .m-nombre::after{ content:' 🔒'; font-size:.85em; }
+  .montaje.hecho .btn-play{ opacity:.55; cursor:not-allowed; }
+  .montaje.pausado{ border-color:var(--warn); }
+  .montaje.over{ border-color:var(--bad); background:var(--bad-bg); }
+  .montaje.over .m-crono{ color:var(--bad); }
+  .montaje.editing{ border-color:var(--primary); background:var(--card); }
+  .montaje.ajeno{ opacity:.85; border-style:dashed; }
+
+  .lock-icon{ width:48px; height:48px; border-radius:50%; background:var(--ok); color:#fff; font-size:1.2rem; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+  .lock-icon.ajeno{ background:var(--muted); }
+  .btn-play{ width:48px; height:48px; border-radius:50%; border:none; background:var(--primary); color:#fff; font-size:1.3rem; cursor:pointer; flex-shrink:0; display:flex; align-items:center; justify-content:center; padding:0; line-height:1; transition:transform .1s; }
+  .btn-play:active{ transform:scale(.95); }
+  .btn-play.pause{ background:var(--warn); }
+  
+  .m-main{ flex:1 1 0; min-width:0; }
+  .m-row1{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .m-nombre{ flex:1 1 0; min-width:0; font-weight:800; overflow-wrap:anywhere; font-size:1.05rem; }
+  .m-crono{ flex-shrink:0; font-variant-numeric:tabular-nums; font-weight:800; font-size:1.2rem; color:var(--muted); }
+  .montaje.curso .m-crono, .montaje.pausado .m-crono{ color:var(--warn); }
+  .montaje.hecho .m-crono{ color:var(--text); }
+  .m-horas{ font-size:.85rem; color:var(--muted); font-weight:600; margin-top:4px; }
+  .m-fechas{ font-size:.85rem; color:var(--muted); font-weight:600; margin-top:4px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .m-fechas b{ color:var(--text); font-weight:800; }
+  .m-fechas .warn-text{ color:var(--warn); font-weight:800; }
+  .m-fechas .bad-text{ color:var(--bad); font-weight:800; }
+  .m-acciones{ display:flex; gap:8px; flex-shrink:0; }
+
+  /* ===== BADGES ===== */
+  .badge-estado{ display:inline-block; font-size:.7rem; font-weight:800; padding:2px 8px; border-radius:6px; background:var(--bg); color:var(--muted); border:1px solid var(--border); margin-left:6px; vertical-align:middle; }
+  .badge-estado.curso, .badge-estado.pausado{ background:var(--warn-bg); color:var(--warn); border-color:var(--warn); }
+  .badge-estado.hecho{ background:var(--ok-bg); color:var(--ok); border-color:var(--ok); }
+  .badge-over{ display:inline-block; background:var(--bad); color:#fff; padding:2px 8px; border-radius:6px; font-size:.7rem; font-weight:800; margin-left:6px; vertical-align:middle; }
+  .badge-alerta{ display:inline-block; background:var(--warn); color:#fff; padding:2px 8px; border-radius:6px; font-size:.7rem; font-weight:800; margin-left:6px; vertical-align:middle; animation:pulse 1.2s infinite; }
+  .badge-cat{ display:inline-block; background:var(--card); color:var(--muted); padding:2px 8px; border-radius:6px; font-size:.7rem; font-weight:800; margin-left:6px; vertical-align:middle; border:1px solid var(--border); }
+  .badge-dueno{ display:inline-block; background:var(--primary); color:var(--on-primary); font-size:.7rem; font-weight:800; padding:2px 8px; border-radius:6px; margin-left:6px; vertical-align:middle; }
+  .modelo-badge{ display:inline-block; font-size:.7rem; font-weight:800; padding:2px 8px; border-radius:6px; margin-right:8px; vertical-align:middle; background:var(--primary); color:#fff; }
+
+  @keyframes pulse{ 0%,100%{ opacity:1; } 50%{ opacity:.5; } }
+
+  /* ===== TABS PUESTO ===== */
+  .tabs{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; overflow-x:auto; padding-bottom:4px; }
+  .tab{ flex:1 1 auto; min-width:100px; padding:12px; border-radius:12px; border:1px solid var(--border); background:var(--card); color:var(--muted); font:inherit; font-weight:800; font-size:.9rem; cursor:pointer; position:relative; text-align:center; transition:all .2s; }
+  .tab.active{ background:var(--primary); color:var(--on-primary); border-color:var(--primary); }
+  .tab .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--warn); margin-left:6px; vertical-align:middle; animation:pulse 1.4s infinite; }
+
+  /* ===== MODE SELECTOR ===== */
+  .modo-ejecucion{ display:flex; gap:8px; margin-bottom:12px; background:var(--bg); padding:4px; border-radius:12px; border:1px solid var(--border); }
+  .modo-btn{ flex:1; padding:12px 10px; border-radius:8px; border:none; background:transparent; color:var(--muted); font:inherit; font-weight:800; font-size:.95rem; cursor:pointer; transition:all .2s; }
+  .modo-btn.active{ background:var(--card); color:var(--text); box-shadow:0 2px 8px rgba(0,0,0,.2); }
+
+  /* ===== TABLAS ===== */
+  .tabla-container{ overflow-x:auto; -webkit-overflow-scrolling:touch; margin-top:14px; border-radius:12px; border:1px solid var(--border); }
+  .tabla-tiempos{ width:100%; border-collapse:collapse; font-size:0.85rem; font-variant-numeric:tabular-nums; }
+  .tabla-tiempos th, .tabla-tiempos td{ padding:12px 10px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  .tabla-tiempos th{ background:var(--bg); font-size:0.72rem; text-transform:uppercase; color:var(--muted); font-weight:800; letter-spacing:0.05em; text-align:right; }
+  .tabla-tiempos th:first-child{ text-align:left; }
+  .tabla-tiempos td{ text-align:right; color:var(--text); font-weight:600; }
+  .tabla-tiempos td:first-child{ text-align:left; max-width:160px; overflow:hidden; text-overflow:ellipsis; }
+  .tabla-tiempos tr:last-child td{ border-bottom:none; }
+  .tabla-tiempos tfoot tr{ background:var(--bg); font-weight:800; border-top:2px solid var(--border); }
+  .tabla-tiempos tfoot td{ color:var(--text); font-size:0.9rem; }
+  .tabla-tiempos .diff-pos{ color:var(--ok); }
+  .tabla-tiempos .diff-neg{ color:var(--bad); }
+  .tabla-tiempos th.l, .tabla-tiempos td.l{ text-align:left; }
+  .tabla-tiempos tr.f-hecho td{ background:var(--ok-bg); }
+  .tabla-tiempos tr.f-curso td{ background:var(--warn-bg); }
+  #tabla-tiempos th:first-child, #tabla-tiempos td:first-child{ width:40px; max-width:40px; text-align:center; padding-left:4px; padding-right:4px; }
+
+  /* ===== INFORME ===== */
+.inf-op {
+  margin: 24px 0 10px;
+  font-weight: 800;
+  font-size: 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Estilos específicos para la tabla del informe */
+.tabla-informe {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.tabla-informe th {
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 10px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+.tabla-informe th:first-child { text-align: left; }
+.tabla-informe td {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tabla-informe td:first-child {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.tabla-informe tr:last-child td { border-bottom: none; }
+  /* ===== ADD FORM ===== */
+  .add-form{ display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+  .add-form input, .add-form select{ flex:2 1 160px; }
+  .add-form .input-horas{ flex:1 1 110px; }
+  .add-form .input-modelo{ flex:1 1 110px; max-width:130px; }
+  .add-form .input-pin{ flex:1 1 90px; max-width:110px; }
+  .add-form button{ flex:1 1 100%; }
+
+  .sync-row{ display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+  .sync-row .btn-mini{ flex:1 1 140px; padding:12px 14px; font-size:.9rem; }
+
+  #jornada-tarde-franja[hidden]{ display:none; }
+
+  /* ===== MODAL ===== */
+  #modal-decision{ position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:99999; display:flex; align-items:center; justify-content:center; padding:20px; backdrop-filter:blur(4px); }
+  #modal-decision[hidden]{ display:none; }
+  #modal-decision .modal-card{ background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:20px; padding:24px; max-width:420px; width:100%; box-shadow:0 20px 40px rgba(0,0,0,.6); }
+  #modal-decision h3{ margin:0 0 10px; font-size:1.2rem; font-weight:800; }
+  #modal-decision p{ margin:0 0 20px; font-size:.95rem; color:var(--muted); line-height:1.4; }
+  #modal-decision .modal-actions{ display:flex; flex-direction:column; gap:10px; }
+  #modal-decision .modal-actions button{ padding:14px; border-radius:12px; font:inherit; font-weight:800; font-size:1rem; cursor:pointer; border:none; transition:opacity .2s; }
+  #modal-decision .modal-actions button:active{ opacity:.8; }
+  #modal-btn-pausar{ background:var(--warn); color:#fff; }
+  #modal-btn-terminar{ background:var(--ok); color:#fff; }
+  #modal-btn-cancelar{ background:var(--bg); color:var(--text); border:1px solid var(--border) !important; }
+
+  /* ===== LOADING / LOGIN ===== */
+  #loading-screen{ display:flex; flex-direction:column; justify-content:center; align-items:center; height:100vh; background:var(--bg); color:var(--text); }
+  .loader{ border:4px solid var(--border); border-top:4px solid var(--primary); border-radius:50%; width:44px; height:44px; animation:spin 1s linear infinite; margin-bottom:20px; }
+  @keyframes spin{ 0%{ transform:rotate(0deg); } 100%{ transform:rotate(360deg); } }
+  #login-screen{ display:none; flex-direction:column; justify-content:center; align-items:center; height:100vh; padding:20px; background:var(--bg); }
+  .login-card{ background:var(--card); padding:32px; border-radius:20px; box-shadow:var(--shadow); width:100%; max-width:400px; text-align:center; border:1px solid var(--border); }
+  .login-card h1{ margin-top:0; color:var(--primary); font-size:1.5rem; }
+  .login-card input{ margin-bottom:16px; text-align:center; font-size:1.2rem; padding:16px; }
+  .login-card button{ width:100%; padding:16px; font-size:1.1rem; }
+
+  /* ===== ALARMA ===== */
+  .alarm-banner{ position:fixed; top:var(--topbar-h); left:0; right:0; padding:16px; background:var(--bad); color:#fff; z-index:9998; display:flex; align-items:center; gap:12px; box-shadow:0 4px 20px rgba(0,0,0,.4); animation:alarmPulse 1s infinite; }
+  .alarm-banner[hidden]{ display:none; }
+  @keyframes alarmPulse{ 0%,100%{ background:var(--bad); } 50%{ background:#dc2626; } }
+  .alarm-icon{ font-size:1.6rem; display:inline-block; animation:shake .4s infinite; }
+  @keyframes shake{ 0%,100%{ transform:rotate(-12deg); } 50%{ transform:rotate(12deg); } }
+  .alarm-text{ flex:1; font-weight:800; font-size:.95rem; overflow-wrap:anywhere; line-height:1.3; }
+  .alarm-btn{ background:#fff; color:var(--bad); border:none; padding:12px 18px; border-radius:10px; font:inherit; font-weight:800; font-size:.95rem; cursor:pointer; flex-shrink:0; }
+
+select { text-overflow: ellipsis; }
+@media (max-width: 400px) { .grid { grid-template-columns: 1fr !important; } }
+
+summary { outline: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: '▶ '; font-size: 0.8em; transition: transform 0.2s; display: inline-block; }
+details[open] summary::before { transform: rotate(90deg); }
+
+.badge-dueno, .badge-estado, .badge-alerta, .modelo-badge {
+  white-space: nowrap;
+}
+.m-nombre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.m-nombre b, .m-nombre span {
+  display: inline-block;
+}
+
+@media (max-width: 380px) {
+  #header-clock { display: none !important; } /* En pantallas muy pequeñas se oculta para que quepa el nombre */
+}
+
+</style>
+</head>
+<body>
+
+<div id="loading-screen">
+  <div class="loader"></div>
+  <h2 style="margin:0;">Conectando...</h2>
+  <p style="color:var(--muted); font-size:0.9rem;">Sincronizando datos (v2)</p>
+</div>
+
+<div id="login-screen">
+  <div class="login-card">
+    <h1>Control de Tiempos</h1>
+    <p class="hint" style="margin-bottom:24px;">Introduce tu código y PIN</p>
+    <form id="login-form">
+      <input type="text" id="login-codigo" placeholder="Código (ej. 1022)" required autocomplete="off">
+      <input type="password" id="login-pin" placeholder="PIN o contraseña" required>
+      <button type="submit" class="btn-primary">Entrar</button>
+    </form>
+    <div id="login-error" class="alert bad" style="display:none; margin-top:16px; font-size:0.85rem;"></div>
+  </div>
+</div>
+
+<!-- OVERLAY DEL MENÚ LATERAL -->
+<div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+<!-- SIDEBAR TIPO DRAWER -->
+<aside class="sidebar" id="sidebar" style="display:none;">
+  <div class="sidebar-header">
+    <div class="logo" id="sidebar-logo">⚙️</div>
+    <h2 id="sidebar-title">Admin Panel</h2>
+  </div>
+  
+  <div id="admin-nav" style="display:none;">
+
+    <button type="button" class="nav-item" data-view="admin-usuarios"><span class="ico">👥</span><span class="lbl">Usuarios</span></button>
+    <button type="button" class="nav-item" data-view="admin-puestos"><span class="ico">🏭</span><span class="lbl">Puestos</span></button>
+    <button type="button" class="nav-item" data-view="admin-catalogo"><span class="ico">📦</span><span class="lbl">Catálogo</span></button>
+    <button type="button" class="nav-item" data-view="admin-operaciones"><span class="ico">⚙️</span><span class="lbl">Operaciones</span></button>
+    <button type="button" class="nav-item" data-view="admin-modelos"><span class="ico">🏷️</span><span class="lbl">Modelos</span></button>
+    <button type="button" class="nav-item" data-view="admin-jornada"><span class="ico">🕒</span><span class="lbl">Jornada</span></button>
+    <button type="button" class="nav-item" data-view="admin-alarma"><span class="ico">🔔</span><span class="lbl">Alarma</span></button>
+    <button type="button" class="nav-item" data-view="admin-montajes"><span class="ico">🔧</span><span class="lbl">Montajes</span></button>
+    <button type="button" class="nav-item" data-view="admin-informe"><span class="ico">📊</span><span class="lbl">Informe</span></button>
+  </div>
+
+<div id="operario-nav">
+  <div class="nav-sep"></div>
+  <div class="nav-title">Operario</div>
+  <button type="button" class="nav-item" data-view="operario-montajes"><span class="ico">⏱</span><span class="lbl">Mis Montajes</span></button>
+  <button type="button" class="nav-item" data-view="operario-resumen"><span class="ico">📈</span><span class="lbl">Mi Resumen</span></button>
+  <button type="button" class="nav-item" data-view="operario-rendimiento"><span class="ico">🏆</span><span class="lbl">Mi Rendimiento</span></button>
+  <button type="button" class="nav-item" data-view="operario-tabla"><span class="ico">📋</span><span class="lbl">Tabla tiempos</span></button>
+
+
+
+</div>
+
+  <div style="margin-top:auto; padding:20px;">
+    <button type="button" class="btn-mini danger" id="btn-logout" style="width:100%; padding:12px;">Cerrar sesión</button>
+  </div>
+</aside>
+
+<!-- TOPBAR -->
+<header class="topbar" id="topbar" style="display:none;">
+  <button type="button" class="btn-menu" id="btn-menu">☰</button>
+  <div class="brand"><span class="logo">⏱</span><span>Control</span></div>
+<div class="spacer"></div>
+
+<!-- NUEVO: RELOJ EN EL HEADER -->
+<div id="header-clock" style="display:flex; flex-direction:column; align-items:flex-end; line-height:1.1; margin-right:12px;">
+  <span id="header-time" style="font-weight:800; font-size:1.1rem; color:var(--text); font-variant-numeric:tabular-nums;">--:--:--</span>
+  <span id="header-date" style="font-size:0.65rem; color:var(--muted); font-weight:700;">--/--/----</span>
+</div>
+<!-- FIN DEL RELOJ -->
+
+<div class="user-chip">
+  <div class="user-icon" id="user-initials">AD</div>
+<div style="display:flex;flex-direction:column;">
+      <span id="user-email-display" style="line-height:1.1;">—</span>
+      <span style="font-size:.65rem;color:var(--muted);line-height:1.1;" id="user-role-display">Admin</span>
+    </div>
+    <div class="conn" id="conn-dot" style="margin-left:4px;"></div>
+  </div>
+</header>
+
+<!-- ALARMA FLOTANTE -->
+<div id="alarm-banner" class="alarm-banner" hidden role="alert">
+  <span class="alarm-icon">🔔</span>
+  <span class="alarm-text" id="alarm-text">¡Tiempo a punto de terminar!</span>
+  <button type="button" id="alarm-stop" class="alarm-btn">Silenciar</button>
+</div>
+
+<!-- MAIN CONTENT -->
+<main class="main" id="main" style="display:none;">
+
+  <!-- ============ OPERARIO: MONTAJES ============ -->
+  <section class="view" id="view-operario-montajes">
+    <div class="view-head"><h1>Mis montajes</h1><p id="op-subtitle">—</p></div>
+    
+    <div class="card" style="border-color:var(--primary);">
+      <label class="field" style="font-size:.9rem; margin-bottom:8px; color:var(--primary);">1. Selecciona la operación activa</label>
+      <select id="op-selector-op" style="font-size:1.2rem; padding:16px; font-weight:800; border-color:var(--primary);"></select>
+    </div>
+<div class="card">
+  <label class="field" style="font-size:.9rem; margin-bottom:8px; color:var(--muted);">2. Selecciona tu puesto</label>
+  <div class="tabs" id="tabs-operario-selector"></div>
+</div>
+    <div class="kpi-grid" id="op-kpis"></div>
+    <div id="op-timer-active"></div>
+    
+
+ <div class="card">
+      <h2>2. Montajes del puesto</h2>
+      <div class="modo-ejecucion" id="modo-selector">
+        <button type="button" class="modo-btn" data-modo="auto">⚡ Automático</button>
+        <button type="button" class="modo-btn" data-modo="manual">✋ Manual</button>
+      </div>
+      <p class="hint" id="modo-hint" style="margin:0 0 16px;"></p>
+      <ul class="lista" id="op-list"></ul>
+    </div>
+  </section>
+
+<!-- ============ OPERARIO: RESUMEN ============ -->
+<section class="view" id="view-operario-resumen">
+  <div class="view-head"><h1>Resumen</h1><p>Totales del puesto activo.</p></div>
+  
+  <!-- NUEVO: Selector de puesto en Resumen -->
+  <div class="tabs" id="tabs-resumen-selector" style="margin-bottom: 16px;"></div>
+
+  <div class="kpi-grid" id="op-resumen-kpis"></div>
+  
+<div class="grid-2">
+  <!-- 1. Primer montaje -->
+  <div class="card">
+    <h3 style="font-size:.85rem;color:var(--muted);margin:0 0 8px;text-transform:uppercase;">Primer montaje</h3>
+    <div class="kpi" style="padding:0;border:none;box-shadow:none;background:transparent;"><span class="kpi-v" id="op-primer-inicio">—</span><span class="kpi-sub" id="op-primer-inicio-sub"></span></div>
+  </div>
+  
+  <!-- 2. Quedan (Movido aquí) -->
+  <div class="card">
+    <h3 style="font-size:.85rem;color:var(--muted);margin:0 0 8px;text-transform:uppercase;">Quedan</h3>
+    <div class="kpi kpi-primary" style="padding:0;border:none;box-shadow:none;background:transparent;"><span class="kpi-v" id="op-quedan-tiempo">—</span><span class="kpi-sub" id="op-quedan-fecha"></span></div>
+  </div>
+
+  <!-- 3. Trabajo real -->
+  <div class="card">
+    <h3 style="font-size:.85rem;color:var(--muted);margin:0 0 8px;text-transform:uppercase;">Trabajo real</h3>
+    <div class="kpi" style="padding:0;border:none;box-shadow:none;background:transparent;"><span class="kpi-v" id="op-trabajo-real">—</span><span class="kpi-sub" id="op-trabajo-real-sub"></span></div>
+  </div>
+
+  <!-- 4. Balance -->
+  <div class="card">
+    <h3 style="font-size:.85rem;color:var(--muted);margin:0 0 8px;text-transform:uppercase;">Balance</h3>
+    <div class="kpi" id="op-ahorro-box" style="padding:0;border:none;box-shadow:none;background:transparent;"><span class="kpi-v" id="op-ahorro">—</span><span class="kpi-sub" id="op-ahorro-sub"></span></div>
+  </div>
+</div>
+
+ 
+  </section>
+
+  <!-- ============ OPERARIO: TABLA ============ -->
+  <section class="view" id="view-operario-tabla">
+    <div class="view-head"><h1>Tabla de tiempos</h1><p>Real, estimado y diferencia por montaje.</p></div>
+    <div class="card">
+      <div class="tabs" id="tabs-operario"></div>
+      <div class="tabla-container">
+<table class="tabla-tiempos" id="tabla-tiempos">
+  <thead>
+    <tr>
+      <th>N.º</th>
+      <th>Montaje</th>
+      <th>Inicio</th>   <!-- NUEVO -->
+      <th>Fin</th>      <!-- NUEVO -->
+      <th>Real</th>
+      <th>Est.</th>
+      <th>Dif.</th>
+    </tr>
+  </thead>
+  <tbody id="tabla-tiempos-body"></tbody>
+  <tfoot id="tabla-tiempos-foot"></tfoot>
+</table>
+      </div>
+    </div>
+    <!-- NUEVA TARJETA DE RESUMEN GLOBAL AQUÍ -->
+    <div id="op-global-summary" style="margin-bottom:16px;"></div>
+   
+  </section>
+
+<!-- ============ OPERARIO: MI RENDIMIENTO ============ -->
+<section class="view" id="view-operario-rendimiento">
+  <div class="view-head"><h1>Mi Rendimiento</h1><p>Detalle de los montajes que has ejecutado.</p></div>
+  
+  <div class="kpi-grid" id="rend-kpis"></div>
+
+  <div class="card">
+    <h2>Detalle de mis montajes</h2>
+    <div class="tabla-container">
+<table class="tabla-tiempos">
+  <thead>
+    <tr>
+      <th>N.º</th>
+      <th>Montaje</th>
+      <th>Inicio</th>   <!-- NUEVO -->
+      <th>Fin</th>      <!-- NUEVO -->
+      <th>Est.</th>
+      <th>Real</th>
+      <th>Dif.</th>
+    </tr>
+  </thead>
+  <tbody id="rend-tbody"></tbody>
+  <tfoot id="rend-tfoot"></tfoot>
+</table>
+    </div>
+  </div>
+</section>
+  <!-- ============ ADMIN: INFORME ============ -->
+  <section class="view" id="view-admin-informe">
+    <div class="view-head"><h1>Informe de tiempos</h1><p>Filtra por operación y usuario. Exporta a PDF.</p></div>
+    <div class="card">
+      <div class="grid">
+        <label class="field">Operación <select id="inf-op"></select></label>
+        <label class="field">Usuario <select id="inf-usuario"></select></label>
+      </div>
+ <div class="sync-row">
+  <button type="button" class="btn-mini" id="btn-pdf">📄 Exportar PDF</button>
+  <button type="button" class="btn-mini" id="btn-excel" style="background:var(--ok); color:#fff; border-color:var(--ok);">📊 Exportar Excel</button>
+  <button type="button" class="btn-mini" id="btn-refresh-inf">🔄 Actualizar</button>
+</div>
+      <div id="informe-body"></div>
+      <p class="hint">Dif. = estimado − real de los montajes terminados (+ ahorro / − exceso).</p>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN: USUARIOS ============ -->
+  <section class="view" id="view-admin-usuarios">
+    <div class="view-head"><h1>Usuarios autorizados</h1><p>Crea códigos y PINs para que los operarios entren.</p></div>
+    <div class="card">
+      <ul class="ops-list" id="usuarios-list"></ul>
+      <form class="add-form" id="form-add-usuario" autocomplete="off">
+        <input type="text" id="add-user-nombre" placeholder="Nombre (ej. Juan)" maxlength="30">
+        <input type="text" id="add-user-codigo" placeholder="Código (ej. 1022)" maxlength="10">
+        <input type="password" id="add-user-pin" class="input-pin" placeholder="PIN" maxlength="6">
+        <button type="submit" class="btn-primary">+ Añadir Usuario</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN: PUESTOS ============ -->
+  <section class="view" id="view-admin-puestos">
+    <div class="view-head"><h1>Puestos de trabajo</h1><p>Pestañas que aparecen en operario.</p></div>
+    <div class="card">
+      <ul class="ops-list" id="puestos-list"></ul>
+      <form class="add-form" id="form-add-puesto" autocomplete="off">
+        <input type="text" id="add-puesto-nombre" placeholder="Nombre del puesto (ej. Operario 3)" maxlength="30">
+        <button type="submit" class="btn-primary">+ Añadir Puesto</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN: MODELOS ============ -->
+  <section class="view" id="view-admin-modelos">
+    <div class="view-head"><h1>Modelos</h1><p>Añade o edita los modelos disponibles (ej. MS3, DC3, MS4).</p></div>
+    <div class="card">
+      <ul class="ops-list" id="modelos-list"></ul>
+      <form class="add-form" id="form-add-modelo" autocomplete="off">
+        <input type="text" id="add-modelo-nombre" placeholder="Nombre del modelo (ej. MS4)" maxlength="20">
+        <button type="submit" class="btn-primary">+ Añadir Modelo</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN: CATÁLOGO ============ -->
+  <section class="view" id="view-admin-catalogo">
+    <div class="view-head"><h1>Catálogo de montajes</h1><p>Base por modelo y puesto.</p></div>
+    <div class="card">
+      <div class="modelo-tabs" id="tabs-modelos-catalogo" style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;"></div>
+      <div class="tabs" id="tabs-catalogo"></div>
+      <ul class="lista" id="catalogo-list"></ul>
+      <form class="add-form" id="form-add-catalogo" autocomplete="off">
+        <input type="text" id="cat-nombre" placeholder="Nombre del montaje" maxlength="80">
+        <input type="text" id="cat-horas" class="input-horas" inputmode="decimal" placeholder="Horas est.">
+        <button type="submit" class="btn-primary">+ Añadir al catálogo</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN: OPERACIONES ============ -->
+  <section class="view" id="view-admin-operaciones">
+    <div class="view-head"><h1>Operaciones</h1><p>Crea y gestiona las operaciones.</p></div>
+    <div class="card">
+      <ul class="ops-list" id="ops-list"></ul>
+      <form class="add-form" id="form-add-op" autocomplete="off">
+        <input type="text" id="add-op-nombre" placeholder="Nombre de la operación" maxlength="80">
+        <select id="add-op-modelo" class="input-modelo"></select>
+        <button type="submit" class="btn-primary">+ Crear operación</button>
+      </form>
+      <button type="button" id="btn-limpiar-huerfanos" class="btn-mini danger" style="width:100%; margin-top:20px; padding:14px; font-size:0.9rem;">
+  🧹 Limpiar montajes de operaciones/puestos borrados
+</button>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN: JORNADA ============ -->
+  <section class="view" id="view-admin-jornada">
+    <div class="view-head"><h1>Jornada laboral</h1><p>Horario de mañana, tarde y festivos.</p></div>
+    <div class="card">
+      <h2>Mañana</h2>
+      <div class="grid">
+        <label class="field">Inicio mañana <input type="time" id="jornada-inicio"></label>
+        <label class="field">Fin mañana <input type="time" id="jornada-fin"></label>
+      </div>
+      <div style="margin-top:16px; padding-top:16px; border-top:1px solid var(--border);">
+        <label class="field" style="flex-direction:row; align-items:center; gap:10px; text-transform:none; letter-spacing:0; font-size:.95rem;">
+          <input type="checkbox" id="jornada-tarde-activa">
+          <span style="font-weight:800; color:var(--text);">Jornada de tarde (horas extras)</span>
+        </label>
+        <div class="grid" id="jornada-tarde-franja" style="margin-top:12px;">
+          <label class="field">Inicio tarde <input type="time" id="jornada-tarde-inicio"></label>
+          <label class="field">Fin tarde <input type="time" id="jornada-tarde-fin"></label>
+        </div>
+      </div>
+    </div>
+    
+    <div class="card">
+  <h2>Reunión Diaria</h2>
+  <p class="hint" style="margin-top:0; margin-bottom:16px;">Minutos que se restan de la jornada (ej. 10 min). El operario no tiene que pulsar nada, la app parará el cronómetro antes.</p>
+  <div class="grid">
+    <label class="field">Minutos de reunión
+      <input type="number" id="jornada-reunion" min="0" max="60" placeholder="Ej. 10">
+    </label>
+  </div>
+</div>
+
+    <div class="card">
+      <h2>Festivos</h2>
+      <p class="hint" style="margin-top:0; margin-bottom:16px">Días no laborables (no se estiman fines en ellos).</p>
+      <ul class="ops-list" id="festivos-list"></ul>
+      <form class="add-form" id="form-add-festivo" autocomplete="off">
+        <input type="date" id="add-festivo-fecha" style="flex:1 1 160px;">
+        <input type="text" id="add-festivo-nombre" placeholder="Nombre (ej. Navidad)" maxlength="40" style="flex:2 1 180px;">
+        <button type="submit" class="btn-primary">+ Añadir festivo</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN: ALARMA ============ -->
+  <section class="view" id="view-admin-alarma">
+    <div class="view-head"><h1>Configuración de Alarma</h1><p>Avisos sonoros y vibración.</p></div>
+    <div class="card">
+      <div style="margin-bottom:16px;">
+        <label class="field" style="flex-direction:row; align-items:center; gap:10px; text-transform:none; letter-spacing:0; font-size:1rem;">
+          <input type="checkbox" id="alarma-activa" style="width:24px;height:24px;">
+          <span style="font-weight:800; color:var(--text);">Activar alarma al llegar al tiempo límite</span>
+        </label>
+      </div>
+      <div class="grid">
+        <label class="field">Avisar cuando queden (minutos)
+          <input type="number" id="alarma-minutos" min="0" max="60" placeholder="Ej. 2">
+        </label>
+        <label class="field">Duración de la alarma (segundos)
+          <input type="number" id="alarma-duracion" min="5" max="300" placeholder="Ej. 30">
+        </label>
+      </div>
+      <div style="margin-top:16px;">
+        <label class="field" style="flex-direction:row; align-items:center; gap:10px; text-transform:none; letter-spacing:0; font-size:1rem;">
+          <input type="checkbox" id="alarma-vibracion" style="width:24px;height:24px;">
+          <span style="font-weight:800; color:var(--text);">Hacer vibrar el dispositivo (si el móvil lo permite)</span>
+        </label>
+      </div>
+      <p class="hint" style="margin-top:20px;">Nota: El sonido sonará si la app está abierta o en primer plano. Los navegadores suspenden el audio si el móvil se bloquea.</p>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN: MONTAJES ============ -->
+  <section class="view" id="view-admin-montajes">
+    <div class="view-head"><h1>Montajes</h1><p id="admin-op-nombre">—</p></div>
+    <div class="card">
+      <label class="field" style="margin-bottom:16px">Operación activa<select id="op-selector-admin"></select></label>
+<div class="sync-row">
+<button type="button" class="btn-mini" id="btn-sync-op" style="background:var(--ok); color:#fff; border-color:var(--ok);">⟳ Sincronizar todos los puestos</button>
+  <!-- NUEVO BOTÓN DE AJUSTE DE REUNIÓN -->
+  <button type="button" class="btn-mini" id="btn-restar-reunion" style="background:var(--bad); color:#fff; border-color:var(--bad);">✂️ Descontar Reunión (Día)</button>
+</div>
+      <div class="tabs" id="tabs-admin" style="margin-top:16px"></div>
+      <ul class="lista" id="admin-list" style="margin-top:16px"></ul>
+      <form class="add-form" id="form-add-op-montaje" autocomplete="off">
+        <input type="text" id="add-op-m-nombre" placeholder="Montaje extra" maxlength="80">
+        <input type="text" id="add-op-m-horas" class="input-horas" inputmode="decimal" placeholder="Horas">
+        <button type="submit" class="btn-primary">+ Añadir solo aquí</button>
+      </form>
+    </div>
+  </section>
+
+</main>
+
+<!-- MODAL -->
+<div id="modal-decision" hidden>
+  <div class="modal-card">
+    <h3 id="modal-title">Título</h3>
+    <p id="modal-msg"></p>
+    <div class="modal-actions">
+      <button type="button" id="modal-btn-pausar">⏸ Pausar y continuar</button>
+      <button type="button" id="modal-btn-terminar">✅ Terminar y continuar</button>
+      <button type="button" id="modal-btn-cancelar">✕ Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  window.__step = 'html cargado';
+  window.__ready = false;
+  window.__fallo = function (titulo, detalle) {
+    if (window.__ready) return;
+    var ls = document.getElementById('loading-screen');
+    if (!ls) return;
+    ['login-screen', 'topbar', 'sidebar', 'main'].forEach(function (id) { var e = document.getElementById(id); if (e) e.style.display = 'none'; });
+    ls.style.display = 'flex'; ls.style.padding = '20px'; ls.style.textAlign = 'center';
+    ls.innerHTML = '';
+    function add(tag, txt, css) { var e = document.createElement(tag); e.textContent = txt; if (css) e.style.cssText = css; ls.appendChild(e); return e; }
+    add('h2', titulo, 'margin:0 0 8px;');
+    add('p', detalle, 'margin:0 0 8px;max-width:460px;');
+    add('p', 'Paso: ' + window.__step + ' · origen: ' + location.protocol + (navigator.onLine ? ' · con red' : ' · SIN red') + (window.__lastError ? ' · último error: ' + window.__lastError : ''), 'margin:0 0 16px;font-size:.8rem;opacity:.7;');
+    function probe(url, label) {
+      var line = add('p', label + ': probando…', 'margin:0 0 4px;font-size:.8rem;opacity:.85;');
+      var done = false, c = (window.AbortController ? new AbortController() : null);
+      var t = setTimeout(function () { if (!done) { done = true; line.textContent = label + ': ✗ SIN RESPUESTA (bloqueado)'; if (c) c.abort(); } }, 5000);
+      fetch(url, { mode: 'no-cors', cache: 'no-store', signal: c ? c.signal : undefined })
+        .then(function () { if (!done) { done = true; clearTimeout(t); line.textContent = label + ': ✓ accesible'; } })
+        .catch(function () { if (!done) { done = true; clearTimeout(t); line.textContent = label + ': ✗ error de red'; } });
+    }
+    probe('https://identitytoolkit.googleapis.com/', 'Login (identitytoolkit)');
+    probe('https://firestore.googleapis.com/', 'Base de datos (firestore)');
+    probe('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js', 'Scripts (gstatic)');
+    var st = 'font:inherit;font-weight:700;padding:12px 18px;margin:4px;border-radius:12px;border:1px solid #06b6d4;background:#06b6d4;color:#fff;cursor:pointer;';
+    var b1 = add('button', 'Reintentar', st); b1.onclick = function () { location.reload(); };
+    var b2 = add('button', 'Borrar sesión local', st + 'background:transparent;color:inherit;border-color:#888;');
+    b2.onclick = function () { try { localStorage.removeItem('auth_user'); localStorage.removeItem('ui_state'); } catch (e) {} location.reload(); };
+  };
+  window.__hardTimer = setTimeout(function () {
+    window.__fallo('No se pudo conectar', 'La app no recibió datos de Firebase en 60 segundos. Puede ser una red que bloquea Google/Firebase, falta de internet o un archivo abierto desde un visor que no ejecuta scripts.');
+  }, 60000);
+  window.__marcarListo = function () {
+    window.__ready = true;
+    clearTimeout(window.__hardTimer);
+  };
+  window.addEventListener('error', function (e) {
+    if (window.__ready) return;
+    var t = e.target;
+    if (t && t.tagName === 'SCRIPT' && /gstatic\.com\/firebasejs/.test(t.src || ''))
+      window.__fallo('No se pudo cargar Firebase', 'Revisa la conexión o si la red bloquea gstatic.com.');
+    else window.__lastError = e.message || (t && t.src) || 'error';
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason || {};
+    window.__lastError = r.code || r.message || 'rechazo sin detalle';
+  });
+})();
+</script>
+
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+  import { getAuth, initializeAuth, inMemoryPersistence, signInAnonymously } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+  import { initializeFirestore, getFirestore, memoryLocalCache, disableNetwork, enableNetwork, collection, doc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, persistentLocalCache, persistentMultipleTabManager, writeBatch } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAZl9Pim9kRtuu5P4XNMuMZSpe6FzKYI5U",
+    authDomain: "controldetiempo-e7c61.firebaseapp.com",
+    projectId: "controldetiempo-e7c61",
+    storageBucket: "controldetiempo-e7c61.firebasestorage.app",
+    messagingSenderId: "1083059560782",
+    appId: "1:1083059560782:web:27ecb058d8ff23836a7e1f"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  let auth;
+  try { auth = initializeAuth(app, { persistence: inMemoryPersistence }); }
+  catch (e) { console.warn('initializeAuth falló:', e); auth = getAuth(app); }
+
+  let db;
+try {
+  // Usamos persistencia en el disco del móvil para no gastar lecturas
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    experimentalForceLongPolling: true
+  });
+} catch (e) { 
+  console.warn('Fallback a getFirestore por:', e); 
+  db = getFirestore(app); 
+}
+  window.__step = 'Firebase inicializado';
+
+  // ESTADO GLOBAL
+  let state = {
+    accesos: [], puestos: [], modelos: ['ms3', 'dc3'],
+    
+    jornadaInicio: '06:45', jornadaFin: '14:30',
+    jornadaTarde: { activa: false, inicio: '16:00', fin: '19:00' },
+    festivos: [], alarma: { activa: true, minutos: 2, duracion: 30, vibracion: true },
+    reunionMinutos: 0, // <--- AÑADE ESTO
+ operaciones: [], catalogo: { ms3: {}, dc3: {} },
+      operacionActivaAdmin: '', operacionActivaOp: '',
+    modeloActivoAdmin: 'ms3', activeRole: 'o1',
+    estadoUsuarios: {}
+  };
+
+  let currentUser = null;
+  let unsubscribeOps = null;
+  let unsubscribeConfig = null;
+  let unsubscribeUsers = null;
+  let unsubscribeMontajes = null;
+
+  let editingId = null, editingOpId = null, editingCatId = null;
+  let editingPuestoId = null, pendingDeletePuestoId = null;
+  let editingUserId = null, pendingDeleteUserId = null;
+  let pendingDeleteOpId = null;
+  let pendingDeleteModeloId = null;
+  let editingModeloId = null;
+
+  let infFiltroOp = '';
+  let infFiltroUsuario = '';
+
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, '0');
+  const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
+  const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  const parseNum = (s) => {
+    if (!s) return NaN;
+    let t = String(s).trim().replace(/\s/g,'').replace(',','.');
+    let n = Number(t);
+    return isFinite(n) ? n : NaN;
+  };
+  const parseTime = (s) => {
+    let m = /^(\d{1,2}):(\d{2})$/.exec(String(s||''));
+    return m ? { h: +m[1], m: +m[2] } : null;
+  };
+  const fmtH = (n) => {
+    if (!isFinite(n)) return '—';
+    let s = n.toFixed(2);
+    if (s.endsWith('0')) s = s.slice(0,-1);
+    if (s.endsWith('0')) s = s.slice(0,-1);
+    if (s.endsWith('.')) s = s.slice(0,-1);
+    return s.replace('.', ',') + ' h';
+  };
+  const fmtH3 = (n) => isFinite(n) ? n.toFixed(3).replace('.', ',') : '—';
+  const fmtCrono = (seg) => {
+    if (!isFinite(seg) || seg < 0) seg = 0;
+    seg = Math.floor(seg + 0.0001);
+    return `${pad(Math.floor(seg/3600))}:${pad(Math.floor((seg%3600)/60))}:${pad(seg%60)}`;
+  };
+  const fmtHReal = (seg) => {
+    if (!isFinite(seg) || seg < 0) seg = 0;
+    seg = Math.round(seg);
+    let h = Math.floor(seg/3600), m = Math.floor((seg%3600)/60), s = seg%60;
+    let parts = [];
+    if (h > 0) parts.push(h + 'h');
+    if (m > 0 || h > 0) parts.push(m + 'm');
+    if (s > 0 || parts.length === 0) parts.push(s + 's');
+    return parts.join(' ');
+  };
+  const fmtFechaCorta = (d) => ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()] + ' ' + pad(d.getDate()) + '/' + pad(d.getMonth()+1);
+  const esMismoDia = (a, b) => a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+
+  function getModelName(id) { return String(id).toUpperCase(); }
+
+  function showToast(msg, kind) {
+    let t = document.getElementById('app-toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'app-toast';
+      t.style.cssText = 'position:fixed;bottom:20px;left:16px;right:16px;max-width:500px;margin:0 auto;padding:14px 18px;border-radius:12px;font-weight:800;font-size:.95rem;z-index:99999;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.5);transition:opacity .3s;pointer-events:none;';
+      document.body.appendChild(t);
+    }
+    t.style.background = kind === 'bad' ? '#ef4444' : (kind === 'ok' ? '#10b981' : '#f59e0b');
+    t.style.color = '#fff';
+    t.textContent = msg;
+    t.style.opacity = '1';
+    clearTimeout(window.__toastTimeout);
+    window.__toastTimeout = setTimeout(() => { t.style.opacity = '0'; }, 3500);
+  }
+
+  function preguntarDecision(titulo, mensaje, textos) {
+    return new Promise(resolve => {
+      const m = $('modal-decision');
+      $('modal-title').textContent = titulo;
+      $('modal-msg').textContent = mensaje;
+      $('modal-btn-pausar').textContent   = (textos && textos.pausar)   || '⏸ Pausar y continuar';
+      $('modal-btn-terminar').textContent = (textos && textos.terminar) || '✅ Terminar y continuar';
+      $('modal-btn-cancelar').textContent = (textos && textos.cancelar) || '✕ Cancelar';
+      m.hidden = false;
+      const close = (v) => { m.hidden = true; resolve(v); };
+      $('modal-btn-pausar').onclick   = () => close('pausar');
+      $('modal-btn-terminar').onclick = () => close('terminar');
+      $('modal-btn-cancelar').onclick = () => close('cancelar');
+    });
+  }
+
+  // ===== AUDIO ALARMA =====
+  let audioCtx = null;
+  let alarmInterval = null;
+
+  // [FIX] Desbloquear AudioContext con el primer gesto del usuario
+  document.addEventListener('click', function unlockAudio() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+    document.removeEventListener('click', unlockAudio);
+  }, { once: true });
+
+  function stopAlarm() {
+    if (alarmInterval) clearInterval(alarmInterval);
+    alarmInterval = null;
+    $('alarm-banner').hidden = true;
+    if (navigator.vibrate) navigator.vibrate(0);
+  }
+  function playAlarm() {
+    const alarma = state.alarma || {};
+    if (!alarma.activa) return;
+
+    $('alarm-banner').hidden = false;
+    if (alarma.vibracion && navigator.vibrate) {
+      navigator.vibrate([500, 200, 500, 200, 500, 200, 500]);
+    }
+
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      if (alarmInterval) clearInterval(alarmInterval);
+      alarmInterval = setInterval(() => {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.type = 'square';
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.4);
+      }, 500);
+
+      const duracionMs = (alarma.duracion || 30) * 1000;
+      setTimeout(() => { if (alarmInterval) stopAlarm(); }, duracionMs);
+    } catch(e) { console.warn('Audio no soportado', e); }
+  }
+  $('alarm-stop').onclick = stopAlarm;
+
+  function checkAlarmas() {
+    if (!state || !state.alarma || !state.alarma.activa) return;
+    if (alarmInterval) return;
+
+    let tocaAlarma = false;
+    let k = state.activeRole;
+    let ms = montajesActiveOp(k);
+
+    ms.forEach(m => {
+      if (m.estado === 'curso' && m.horasEstimadas > 0 && !m.alertaDisparada) {
+        let restante = (m.horasEstimadas * 3600) - segundosDeMontaje(m);
+        if (restante > 0 && restante <= (state.alarma.minutos * 60)) {
+          tocaAlarma = true;
+          m.alertaDisparada = true;
+          updateDoc(doc(db, "montajes", m.id), { alertaDisparada: true });
+          render();
+        }
+      }
+    });
+    if (tocaAlarma) playAlarm();
+  }
+
+  // 1. SINCRONIZACIÓN CON FIREBASE
+  let gotUsers = false, netTries = 0, watchdog = null;
+  function onListenError(what, err) {
+    const code = (err && (err.code || err.message)) || 'error';
+    window.__lastError = what + ': ' + code;
+    console.error('Firestore ' + what, err);
+    if (code === 'permission-denied' && !window.__ready)
+      window.__fallo('Firebase rechaza el acceso', 'Las reglas de Firestore no permiten leer (permission-denied). Si estaban en modo de prueba, han caducado: renuévalas en la consola de Firebase > Firestore > Reglas.');
+  }
+  function armWatchdog() {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(async () => {
+      if (gotUsers) return;
+      netTries++;
+      if (netTries >= 4) {
+        window.__fallo('No se pudo conectar', 'Firebase no responde tras varios intentos automáticos.');
+        return;
+      }
+      window.__step = 'reintentando conexión (' + netTries + ')';
+      try { await disableNetwork(db); await enableNetwork(db); } catch (e) {}
+      listenToFirebase();
+    }, 10000);
+  }
+  window.addEventListener('online', () => { if (!gotUsers) { netTries = 0; listenToFirebase(); } else { enableNetwork(db).catch(() => {}); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (!gotUsers) { netTries = 0; listenToFirebase(); } else { enableNetwork(db).catch(() => {}); }
+  });
+
+  function listenToFirebase() {
+    window.__step = 'cargando datos';
+    armWatchdog();
+listenToUserStatus();
+    // Configuración global
+    if (unsubscribeConfig) unsubscribeConfig();
+    unsubscribeConfig = onSnapshot(doc(db, "config", "global"), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        state.puestos = data.puestos || [];
+        state.modelos = data.modelos || ['ms3', 'dc3'];
+        state.jornadaInicio = data.jornadaInicio || '06:45';
+        state.jornadaFin = data.jornadaFin || '14:30';
+        state.jornadaTarde = data.jornadaTarde || { activa: false, inicio: '16:00', fin: '19:00' };
+        state.festivos = data.festivos || [];
+        state.alarma = data.alarma || { activa: true, minutos: 2, duracion: 30, vibracion: true };
+        state.reunionMinutos = data.reunionMinutos || 0; // <--- AÑADE ESTO
+state.catalogo = data.catalogo || { ms3: {}, dc3: {} };
+        state.modeloActivoAdmin = data.modeloActivoAdmin || 'ms3';
+        fixUi(); render();
+      }
+    }, (err) => onListenError('config', err));
+
+    // Usuarios + bootstrap automático
+    if (unsubscribeUsers) unsubscribeUsers();
+    unsubscribeUsers = onSnapshot(collection(db, "usuarios"), async (snap) => {
+      state.accesos = [];
+      snap.forEach(d => state.accesos.push({ ...d.data(), _docId: d.id }));
+      // Lista vacía desde la caché: todavía no sabemos qué hay en el servidor
+      if (!state.accesos.length && snap.metadata.fromCache) return;
+      gotUsers = true; clearTimeout(watchdog); window.__marcarListo();
+
+      // [FIX] Bootstrap: si no hay ni un usuario, crear admin por defecto
+      if (!state.accesos.length) {
+        const id = 'admin_' + Date.now().toString(36);
+        try {
+          await setDoc(doc(db, "usuarios", id), {
+            id, nombre: 'Admin', codigo: '1000', pin: '1234', esAdmin: true
+          });
+        } catch (e) { console.warn('No se pudo crear admin bootstrap:', e); }
+        return;
+      }
+
+      if (!snap.metadata.fromCache && currentUser && !state.accesos.some(u => (u._docId === currentUser.id || u.id === currentUser.id))) {
+        try { localStorage.removeItem('auth_user'); } catch (e) {}
+        location.reload(); return;
+      }
+
+      $('loading-screen').style.display = 'none';
+
+      if (!currentUser) {
+        $('login-screen').style.display = 'flex';
+      } else {
+        $('login-screen').style.display = 'none';
+        if (!appShown) showApp(); else render();
+      }
+    }, (err) => onListenError('usuarios', err));
+
+// Operaciones
+if (unsubscribeOps) unsubscribeOps();
+unsubscribeOps = onSnapshot(collection(db, "operaciones"), (snap) => {
+  state.operaciones = [];
+  snap.forEach(d => state.operaciones.push(d.data()));
+  
+  // ORDENAR LAS OPERACIONES POR NOMBRE
+  state.operaciones.sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), undefined, { numeric: true, sensitivity: 'base' }));   
+ if (!state.operacionActivaAdmin && state.operaciones.length) state.operacionActivaAdmin = state.operaciones[0].id;
+      if (!state.operacionActivaOp && state.operaciones.length) state.operacionActivaOp = state.operaciones[0].id;
+      fixUi(); render();
+    }, (err) => onListenError('operaciones', err));
+  }
+
+  function listenToMontajes() {
+    // [FIX] Limpiar siempre antes de decidir si reenganchamos
+    if (unsubscribeMontajes) { unsubscribeMontajes(); unsubscribeMontajes = null; }
+    state.montajesSync = false;
+    const opId = state.operacionActivaOp;
+    if (!opId) return;
+
+    const q = query(collection(db, "montajes"), where("operacionId", "==", opId));
+    unsubscribeMontajes = onSnapshot(q, { includeMetadataChanges: true }, (snap) => {
+      if (!snap.metadata.fromCache) state.montajesSync = true;
+      state.montajesOp = [];
+      snap.forEach(d => state.montajesOp.push(d.data()));
+      render();
+    }, (err) => onListenError('montajes', err));
+  }
+
+  function listenToMontajesAdmin() {
+    // [FIX] Limpiar siempre antes de decidir si reenganchamos
+    if (unsubscribeMontajes) { unsubscribeMontajes(); unsubscribeMontajes = null; }
+    const opId = state.operacionActivaAdmin;
+    if (!opId) return;
+
+    const q = query(collection(db, "montajes"), where("operacionId", "==", opId));
+    unsubscribeMontajes = onSnapshot(q, (snap) => {
+      state.montajesAdmin = [];
+      snap.forEach(d => state.montajesAdmin.push(d.data()));
+      render();
+    }, (err) => onListenError('montajes', err));
+  }
+
+let unsubscribeStatus = null;
+function listenToUserStatus() {
+  if (unsubscribeStatus) unsubscribeStatus();
+  
+  // Solo descargamos los montajes que están en marcha o pausados AHORA MISMO
+  const q = query(collection(db, "montajes"), where("estado", "in", ["curso", "pausado"]));
+  
+  unsubscribeStatus = onSnapshot(q, (snap) => {
+    state.estadoUsuarios = {};
+    snap.forEach(d => {
+      const m = d.data();
+      if (m.porId) state.estadoUsuarios[m.porId] = m.estado;
+      if (m.por) state.estadoUsuarios[m.por] = m.estado;
+    });
+    
+    if (currentUser && currentUser.esAdmin && activeDash === 'admin-usuarios') {
+      render();
+    }
+  }, (err) => {
+    console.warn('Error escuchando estados:', err);
+    // Si Firebase pide un índice, saldrá un error en consola.
+  });
+}
+
+  // SALVAVIDAS: Si la base de datos falla, mostrar error en pantalla
+  window.addEventListener('error', function(e) {
+    const ls = document.getElementById('loading-screen');
+    if (ls && ls.style.display !== 'none') {
+      ls.innerHTML = `<div style="padding:20px; text-align:center; color:#ef4444;">
+        <h2>Error al iniciar</h2>
+        <p style="font-size:14px; color:#e2e8f0; margin-top:10px;">${e.message || 'Error desconocido'}</p>
+        <button onclick="location.reload()" style="margin-top:20px; padding:10px 20px; background:#06b6d4; color:#fff; border:none; border-radius:8px; font-weight:bold;">Reintentar</button>
+      </div>`;
+    }
+  });
+
+  // 2. FUNCIONES DE APOYO Y CÁLCULO
+  let ready = false, appShown = false;
+  let activeDash = localStorage.getItem('dash_view') || 'operario-montajes';
+
+  function fixUi() {
+  // SOLO asignamos un operario por defecto si NO estamos en Admin -> Montajes
+  if (activeDash !== 'admin-montajes') {
+    if (!state.puestos.some(p => p.id === state.activeRole)) {
+      state.activeRole = state.puestos[0]?.id || 'o1';
+    }
+  }
+  
+  if (!state.operaciones.some(o => o.id === state.operacionActivaAdmin)) state.operacionActivaAdmin = state.operaciones[0]?.id || '';
+  if (!state.operaciones.some(o => o.id === state.operacionActivaOp)) state.operacionActivaOp = state.operaciones[0]?.id || '';
+  
+  if (currentUser && !unsubscribeMontajes && state.operaciones.length) {
+    if (currentUser.esAdmin) listenToMontajesAdmin();
+    else listenToMontajes();
+  }
+}
+
+  function segundosDeMontaje(m) {
+    if (m.estado === 'curso' && m.inicioReal) return (m.tiempoAcumulado || 0) + (Date.now() - m.inicioReal) / 1000;
+    return m.tiempoAcumulado || 0;
+  }
+
+  function getOpById(opId) { return state.operaciones.find(o => o.id === opId); }
+  function getActiveAdminOp() { return getOpById(state.operacionActivaAdmin) || state.operaciones[0]; }
+  function getActiveOpOp() { return getOpById(state.operacionActivaOp) || state.operaciones[0]; }
+
+  function montajesActiveOp(k) {
+    if (!state.montajesOp) return [];
+    return state.montajesOp.filter(m => m.puestoId === k);
+  }
+  function montajesActiveAdmin(k) {
+    if (!state.montajesAdmin) return [];
+    return state.montajesAdmin.filter(m => m.puestoId === k);
+  }
+
+  function catalogoModeloRol(mid, k) { return (state.catalogo[mid] && state.catalogo[mid][k]) ? state.catalogo[mid][k] : []; }
+
+  function esMio(m) {
+    if (!currentUser) return false;
+    if (m.porId) return m.porId === currentUser.id;
+    return m.por === currentUser.nombre;
+  }
+
+  function esFestivo(dt) {
+    if (!state || !Array.isArray(state.festivos) || !state.festivos.length) return false;
+    const key = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+    return state.festivos.some(f => f.fecha === key);
+  }
+  function tramosDelDia(dt) {
+    const dia = dt.getDay();
+    if (dia === 0 || dia === 6) return [];
+    if (esFestivo(dt)) return [];
+    const out = [];
+    const mi = parseTime(state.jornadaInicio) || { h: 6, m: 45 };
+    const mf = parseTime(state.jornadaFin) || { h: 14, m: 30 };
+    out.push({ ini: mi.h * 60 + mi.m, fin: mf.h * 60 + mf.m });
+    const jt = state.jornadaTarde;
+    if (jt && jt.activa) {
+      const ti = parseTime(jt.inicio), tf = parseTime(jt.fin);
+      if (ti && tf) {
+        const iniT = ti.h * 60 + ti.m, finT = tf.h * 60 + tf.m;
+        if (iniT >= mf.h * 60 + mf.m && finT > iniT) out.push({ ini: iniT, fin: finT });
+      }
+    }
+    return out;
+  }
+  function sumarTiempoLaboral(desde, segundos) {
+    if (!isFinite(segundos) || segundos <= 0) return new Date(desde);
+    let d = new Date(desde);
+    let restante = Math.round(segundos);
+    let guard = 0;
+    function normalizar(dt) {
+      let g = 0;
+      while (g++ < 2000) {
+        const tramos = tramosDelDia(dt);
+        if (!tramos.length) { dt.setDate(dt.getDate() + 1); dt.setHours(0,0,0,0); continue; }
+        const minActual = dt.getHours()*60 + dt.getMinutes() + dt.getSeconds()/60;
+        const dentro = tramos.some(t => minActual >= t.ini && minActual < t.fin);
+        if (dentro) return dt;
+        const siguiente = tramos.find(t => t.ini > minActual);
+        if (siguiente) { dt.setHours(Math.floor(siguiente.ini/60), siguiente.ini%60, 0, 0); return dt; }
+        dt.setDate(dt.getDate() + 1); dt.setHours(0,0,0,0);
+      }
+      return dt;
+    }
+    d = normalizar(d);
+    while (restante > 0 && guard++ < 10000) {
+      const tramos = tramosDelDia(d);
+      if (!tramos.length) { d.setDate(d.getDate()+1); d.setHours(0,0,0,0); d = normalizar(d); continue; }
+      const minActual = d.getHours()*60 + d.getMinutes() + d.getSeconds()/60;
+      const tramo = tramos.find(t => minActual >= t.ini && minActual < t.fin);
+      if (!tramo) { d = normalizar(d); continue; }
+      const segDisp = Math.max(0, tramo.fin - minActual) * 60;
+      if (restante <= segDisp) { d = new Date(d.getTime() + restante*1000); restante = 0; }
+      else { restante -= Math.round(segDisp); d = new Date(d.getTime() + segDisp*1000); d = normalizar(d); }
+    }
+    return d;
+  }
+  function fmtFinEstimado(dt) {
+  if (!dt) return '—';
+  return fmtFechaHora(dt); 
+}
+
+  // Función auxiliar para dar formato a las fechas
+function fmtFechaHora(d) {
+  if (!d) return '—';
+  return pad(d.getDate()) + '/' + pad(d.getMonth()+1) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+
+function fechasLine(m) {
+  let e = (m.horasEstimadas||0)*3600;
+  let startDate = m.primerInicio ? new Date(m.primerInicio) : null;
+  let startStr = startDate ? fmtFechaHora(startDate) : null;
+  
+  let over = m.estado!=='pendiente' && e>0 && segundosDeMontaje(m)>e+1;
+  let oMin = over ? Math.floor((segundosDeMontaje(m)-e)/60) : 0;
+  
+  let endDate = null;
+  let endStr = null;
+  if (startDate && (m.estado === 'hecho' || m.estado === 'pausado')) {
+    // Calculamos la hora de fin sumando el tiempo trabajado al inicio
+    endDate = new Date(startDate.getTime() + segundosDeMontaje(m) * 1000);
+    endStr = fmtFechaHora(endDate);
+  }
+
+  if (m.estado==='pendiente') {
+    if (e<=0) return '';
+    let end = sumarTiempoLaboral(new Date(), e);
+    return `Si empiezas ahora: <b>${fmtFinEstimado(end)}</b>`;
+  }
+  if (m.estado==='curso') {
+    let end = e>0 ? sumarTiempoLaboral(new Date(), Math.max(0, e - segundosDeMontaje(m))) : null;
+    return `Inicio <b>${startStr||'—'}</b><br>Est. fin <b>${end?fmtFinEstimado(end):'—'}</b> ${over?`<span class="badge-over">+${oMin}m</span>`:''}`;
+  }
+  if (m.estado==='pausado') {
+    return `Inicio <b>${startStr||'—'}</b><br>Pausado a las <b>${endStr||'—'}</b> ${over?`<span class="badge-over">+${oMin}m</span>`:''}`;
+  }
+  if (m.estado==='hecho') {
+    let ganado = Math.floor((e-segundosDeMontaje(m))/60);
+    let difStr = over ? `<span class="bad-text">(+${oMin}m)</span>` : (ganado>0 ? `<span class="warn-text">(−${ganado}m)</span>` : '');
+    return `Inicio <b>${startStr||'—'}</b> → Fin <b>${endStr||'—'}</b><br>Real ${fmtCrono(segundosDeMontaje(m))} ${difStr}`;
+  }
+  return '';
+}
+
+  // 3. RENDERIZADO
+  function setDashView(v) {
+    activeDash = v;
+    try { localStorage.setItem('dash_view', v); } catch (e) {}
+    if (v === 'admin-montajes') {
+    state.activeRole = null;
+  }
+    closeSidebar();
+    document.querySelectorAll('.sidebar .nav-item').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-view') === v);
+    });
+    document.querySelectorAll('.view').forEach(s => {
+      s.classList.toggle('active', s.id === 'view-' + v);
+    });
+    if (v.startsWith('admin-')) state.view = 'admin';
+    else state.view = 'operario';
+    render();
+  }
+
+  function openSidebar() {
+    $('sidebar').classList.add('active');
+    $('sidebar-overlay').classList.add('active');
+  }
+  function closeSidebar() {
+    $('sidebar').classList.remove('active');
+    $('sidebar-overlay').classList.remove('active');
+  }
+
+  function render() {
+    if (!currentUser) return;
+    const user = currentUser;
+
+    $('admin-nav').style.display = user.esAdmin ? '' : 'none';
+    $('operario-nav').style.display = user.esAdmin ? 'none' : '';
+    $('sidebar-logo').textContent = user.esAdmin ? '⚙️' : '⏱';
+    $('sidebar-title').textContent = user.esAdmin ? 'Admin Panel' : 'Operario';
+
+    if (!user.esAdmin && activeDash.startsWith('admin-')) {
+      activeDash = 'operario-montajes';
+    }
+
+    document.querySelectorAll('.sidebar .nav-item').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-view') === activeDash);
+    });
+    document.querySelectorAll('.view').forEach(s => {
+      s.classList.toggle('active', s.id === 'view-' + activeDash);
+    });
+
+    // Renderizar pestañas de puestos
+    const containers = ['tabs-catalogo', 'tabs-admin', 'tabs-operario'];
+containers.forEach(id => {
+  let el = $(id);
+  if (!el) return;
+  let html = '';
+  
+  state.puestos.forEach(p => {
+    let isActive = state.activeRole === p.id;
+    let hasTimer = false;
+    if (id === 'tabs-operario' && state.montajesOp) hasTimer = state.montajesOp.some(m => m.puestoId === p.id && m.estado === 'curso');
+    html += `<button type="button" class="tab ${isActive?'active':''}" data-role="${p.id}">${esc(p.nombre)} ${hasTimer ? '<span class="dot"></span>' : ''}</button>`;
+  });
+  el.innerHTML = html;
+});
+
+    // VISTA OPERARIO
+    if (!activeDash.startsWith('admin-')) {
+      let tabsSel = $('tabs-operario-selector');
+      if (tabsSel) {
+        let htmlTabs = '';
+        state.puestos.forEach(p => {
+          let activo = state.activeRole === p.id;
+          htmlTabs += `<button type="button" class="tab ${activo?'active':''}" data-role-select="${p.id}">${esc(p.nombre)}</button>`;
+        });
+        tabsSel.innerHTML = htmlTabs;
+      }
+      
+      // PINTAR PESTAÑAS EN LA VISTA RESUMEN
+let tabsResumen = $('tabs-resumen-selector');
+if (tabsResumen) {
+  let htmlTabsRes = '';
+  state.puestos.forEach(p => {
+    let activo = state.activeRole === p.id;
+    htmlTabsRes += `<button type="button" class="tab ${activo?'active':''}" data-role-select="${p.id}">${esc(p.nombre)}</button>`;
+  });
+  tabsResumen.innerHTML = htmlTabsRes;
+}
+      let selO = $('op-selector-op');
+      if (selO) {
+        let htmlSelO = '';
+        state.modelos.forEach(mid => {
+          let opsM = state.operaciones.filter(o => o.modeloId === mid);
+          if (opsM.length) {
+            htmlSelO += `<optgroup label="${getModelName(mid)}">`;
+            opsM.forEach(o => { htmlSelO += `<option value="${esc(o.id)}" ${o.id===state.operacionActivaOp?'selected':''}>${esc(o.nombre)}</option>`; });
+            htmlSelO += `</optgroup>`;
+          }
+        });
+        selO.innerHTML = htmlSelO;
+      }
+
+      let k = state.activeRole, op = getActiveOpOp(), ms = montajesActiveOp(k);
+if (!op) return;
+
+// =======================================================
+// NUEVA TARJETA: RESUMEN GLOBAL DE TODA LA OPERACIÓN
+// =======================================================
+if (activeDash === 'operario-tabla') {
+  let msGlobal = state.montajesOp || [];
+  let gEst = msGlobal.reduce((s,m)=>s+(parseNum(m.horasEstimadas)||0),0);
+  
+  // Calculamos el tiempo de producción real y el de reunión
+  let gReal = msGlobal.reduce((s,m)=>s+segundosDeMontaje(m),0) / 3600;
+  let gReunionMin = msGlobal.reduce((s,m)=>s+(parseNum(m.descuentoReunion)||0),0);
+  let gReunionH = gReunionMin / 60;
+  
+  // El total de presencia es la suma de ambos
+  let gTotal = gReal + gReunionH;
+
+  let gHechos = msGlobal.filter(m=>m.estado==='hecho').length;
+  let gPend = msGlobal.filter(m=>m.estado==='pendiente').length;
+
+  // El balance (Ahorro/Excedido) se calcula solo con el tiempo de producción
+  let gBalance = msGlobal.reduce((b,m) => m.estado==='pendiente'?b:b+((parseNum(m.horasEstimadas)||0) - (segundosDeMontaje(m)/3600)), 0);
+  let esExc = gBalance < 0;
+
+  // Si hay reuniones, preparamos el texto con el desglose
+  let subTrabajoReal = `de ${fmtH(gEst)} est.`;
+  if (gReunionH > 0) {
+    subTrabajoReal = `<span style="color:var(--text);">${fmtH(gReal)}</span> + <span style="color:var(--warn);">${fmtH(gReunionH)}☕</span>`;
+  }
+
+  let globalCard = $('op-global-summary');
+  if (globalCard) {
+    globalCard.style.display = 'block';
+    globalCard.innerHTML = `
+      <div class="card" style="border-color:var(--primary); background:linear-gradient(135deg, var(--card), var(--sidebar));">
+        <h2 style="font-size:1rem; margin-bottom:12px; color:var(--primary); display:flex; justify-content:space-between;">
+          <span>📊 Resumen Global (Operación)</span>
+          <span style="font-size:0.8rem; background:var(--bg); padding:2px 8px; border-radius:6px;">Total: ${msGlobal.length}</span>
+        </h2>
+        <div class="grid" style="grid-template-columns: repeat(3, 1fr); gap:8px;">
+          <div class="kpi" style="padding:10px;">
+            <span class="kpi-k" style="font-size:0.65rem;">Hechos</span>
+            <span class="kpi-v" style="font-size:1.4rem;">${gHechos}</span>
+            <span class="kpi-sub" style="font-size:0.7rem;">Faltan ${gPend}</span>
+          </div>
+          
+          <!-- TRABAJO REAL TOTAL (PRODUCCIÓN + REUNIÓN) -->
+          <div class="kpi" style="padding:10px;">
+            <span class="kpi-k" style="font-size:0.65rem;">Trabajo Real</span>
+            <span class="kpi-v" style="font-size:1.4rem;">${fmtH(gTotal)}</span>
+            <span class="kpi-sub" style="font-size:0.7rem;">${subTrabajoReal}</span>
+          </div>
+          
+          <div class="kpi ${esExc ? 'kpi-bad' : 'kpi-ok'}" style="padding:10px;">
+            <span class="kpi-k" style="font-size:0.65rem;">${esExc ? 'Excedido' : 'Ahorro'}</span>
+            <span class="kpi-v" style="font-size:1.4rem;">${Math.abs(gBalance) < 0.005 ? '—' : fmtH(Math.abs(gBalance))}</span>
+            <span class="kpi-sub" style="font-size:0.7rem;">Global</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+}
+// =======================================================
+// ORDENAR LOS MONTAJES POR NOMBRE
+ms.sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), undefined, { numeric: true, sensitivity: 'base' }));
+
+      let modo = op.modos && op.modos[k] === 'manual' ? 'manual' : 'auto';
+      document.querySelectorAll('#modo-selector .modo-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-modo') === modo));
+      let hintEl = $('modo-hint');
+      if (hintEl) hintEl.textContent = modo === 'auto'
+        ? '⚡ Automático: al llegar al tiempo estimado pasa solo al siguiente montaje.'
+        : '✋ Manual: pulsa ▶ para empezar y ⏹ para terminar cada montaje. Al terminar la tarjeta queda en verde y bloqueada.';
+      let roleName = (state.puestos.find(p => p.id === k) || {}).nombre || 'Puesto';
+
+      let subtitle = $('op-subtitle');
+      if (subtitle) subtitle.textContent = `${getModelName(op.modeloId)} · ${op.nombre} · ${roleName}`;
+
+      let est = ms.reduce((s,m)=>s+(Number(m.horasEstimadas)||0),0);
+      let real = ms.reduce((s,m)=>s+segundosDeMontaje(m),0);
+      let hechos = ms.filter(m=>m.estado==='hecho').length;
+      let pend = ms.filter(m=>m.estado==='pendiente').length;
+      let enCursoArr = ms.filter(m => m.estado === 'curso');
+      let enCursoTodos = enCursoArr.length;
+
+      // Calculamos cuántos ha hecho él y cuántos otros
+let hechosMios = ms.filter(m => m.estado === 'hecho' && esMio(m)).length;
+let hechosOtros = hechos - hechosMios;
+
+
+// 1. Calculamos los tiempos
+let realMio = ms.filter(m => esMio(m)).reduce((s,m)=>s+segundosDeMontaje(m),0);
+let realOtros = ms.filter(m => !esMio(m)).reduce((s,m)=>s+segundosDeMontaje(m),0);
+
+// Calculamos el tiempo pendiente total de la operación
+let rem = Math.max(0, ms.reduce((t,m)=>t+((parseNum(m.horasEstimadas)||0)*3600 - segundosDeMontaje(m)), 0));
+
+// 2. Pintamos las tarjetas
+let kpis = `
+  <!-- NUEVO COLOR AZUL ÍNDIGO PARA MONTAJES -->
+  <div class="kpi" style="border-color:#6366f1; background:rgba(99,102,241,0.15);">
+    <span class="kpi-ico" style="opacity:0.3; color:#6366f1;">📦</span>
+    <span class="kpi-k" style="color:#6366f1;">Montajes</span>
+    <span class="kpi-v" style="color:#6366f1;">${ms.length}</span>
+    <span class="kpi-sub" style="color:#c7d2fe;">${fmtH(est)} est.</span>
+  </div>
+
+  <div class="kpi" style="border-color:#a855f7; background:rgba(168,85,247,0.15);">
+    <span class="kpi-ico" style="opacity:0.3; color:#a855f7;">✅</span>
+    <span class="kpi-k" style="color:#a855f7;">Hechos</span>
+    <span class="kpi-v" style="color:#a855f7;">${hechos}</span>
+    <span class="kpi-sub" style="font-size:0.75rem; color:#d8b4fe;">👤 Míos: ${hechosMios} · Otros: ${hechosOtros}</span>
+  </div>
+
+  <!-- NUEVO: EN CURSO MUESTRA EL TIEMPO QUE QUEDA PENDIENTE -->
+  <div class="kpi kpi-warn">
+    <span class="kpi-ico">⏱</span>
+    <span class="kpi-k">En curso</span>
+    <span class="kpi-v">${enCursoTodos}</span>
+    <span class="kpi-sub">Quedan: ${fmtH(rem / 3600)}</span>
+  </div>
+
+  <div class="kpi" style="border-color:#0ea5e9; background:rgba(14,165,233,0.15);">
+    <span class="kpi-ico" style="opacity:0.3; color:#0ea5e9;">🕐</span>
+    <span class="kpi-k" style="color:#0ea5e9;">Tiempo Real</span>
+    <span class="kpi-v" style="color:#0ea5e9;" data-live-mio="${k}">${fmtH(realMio / 3600)}</span>
+    <span class="kpi-sub" style="color:#7dd3fc;" data-live-otros="${k}">Otros: ${fmtH(realOtros / 3600)}</span>
+  </div>
+`;
+      let kpisEl = $('op-kpis'); if (kpisEl) kpisEl.innerHTML = kpis;
+
+      let miTimer = enCursoArr.find(m => esMio(m));
+      let timerEl = $('op-timer-active');
+      if (timerEl) {
+        if (miTimer) {
+          timerEl.innerHTML = `<div class="timer-active">
+            <div class="ta-head">
+              <div><div class="ta-title">⏱ ${esc(miTimer.nombre)}</div><div class="ta-owner">Ejecutando: ${esc(miTimer.por||'—')}</div></div>
+              <div class="ta-time" data-live="${miTimer.id}">${fmtCrono(segundosDeMontaje(miTimer))}</div>
+            </div>
+            <div class="ta-actions">
+              <button type="button" class="btn-secondary" data-act="pause" data-id="${miTimer.id}">⏸ Pausar</button>
+              <button type="button" class="btn-primary" data-act="stop" data-id="${miTimer.id}" style="background:var(--ok);">⏹ Terminar</button>
+            </div>
+          </div>`;
+        } else {
+          timerEl.innerHTML = '';
+        }
+      }
+
+      let elOp = $('op-list');
+      if (elOp) {
+        if (!ms.length) elOp.innerHTML = `<li class="muted">Sin montajes.</li>`;
+        else {
+          let html = '';
+          ms.forEach(m => {
+            let e = m.horasEstimadas||0, over = m.estado!=='pendiente' && e>0 && segundosDeMontaje(m)>e*3600+1;
+            let mio = esMio(m);
+            let ajenoCurso = (m.estado === 'curso' || m.estado === 'pausado' || m.estado === 'hecho') && m.por && !mio;
+            let cls = `montaje ${m.estado} ${over?'over':''} ${ajenoCurso?'ajeno':''}`;
+            let btn = '', acc = '', cTxt = '—', cAttr = '';
+            let badgeDueno = ajenoCurso ? ` <span class="badge-dueno" title="Ejecutado por ${esc(m.por)}">👤 ${esc(m.por)}</span>` : '';
+
+            if (m.estado==='pendiente') {
+              btn = `<button type="button" class="btn-play" data-act="start" data-id="${m.id}">▶</button>`;
+            } else if (m.estado==='curso') {
+              if (mio) {
+                btn = `<button type="button" class="btn-play pause" data-act="pause" data-id="${m.id}">⏸</button>`;
+                acc = `<button type="button" class="btn-mini" data-act="stop" data-id="${m.id}">⏹</button>`;
+              } else {
+                btn = `<div class="lock-icon ajeno" title="En curso por ${esc(m.por||'otro usuario')}">👤</div>`;
+              }
+              cTxt = fmtCrono(segundosDeMontaje(m)); cAttr = `data-live="${m.id}"`;
+            } else if (m.estado==='pausado') {
+              if (mio || !m.por) {
+                btn = `<button type="button" class="btn-play" data-act="start" data-id="${m.id}">▶</button>`;
+                acc = `<button type="button" class="btn-mini" data-act="stop" data-id="${m.id}">⏹</button>`;
+              } else {
+                btn = `<div class="lock-icon ajeno" title="En pausa por ${esc(m.por||'otro usuario')}">👤</div>`;
+              }
+              cTxt = fmtCrono(segundosDeMontaje(m));
+            } else if (m.estado==='hecho') {
+              btn = `<div class="lock-icon" title="Terminado y bloqueado">🔒</div>`;
+              cTxt = fmtCrono(segundosDeMontaje(m));
+            }
+
+            // Etiqueta de reunión para Operario
+let minReunionOp = parseNum(m.descuentoReunion) || 0;
+let badgeReunionOp = minReunionOp > 0 ? `<span class="badge-cat" style="background:var(--warn); color:#fff; border:none; margin-left:6px;">☕ -${fmtH(minReunionOp/60)}</span>` : '';
+
+html += `<li class="${cls}" data-mid="${m.id}">
+  ${btn}
+  <div class="m-main">
+    <div class="m-row1">
+      <div class="m-nombre">${esc(m.nombre)}${badgeDueno}${badgeReunionOp}</div>
+      <div class="m-crono" ${cAttr}>${cTxt}</div>
+    </div>
+    <div class="m-horas">${fmtH(e)} - ${fmtCrono(e*3600)} est.</div>
+    <div class="m-fechas">${fechasLine(m)}</div>
+  </div>
+  <div class="m-acciones">${acc}</div>
+</li>`;  
+   });
+              elOp.innerHTML = html;
+
+    // --- NUEVO: SCROLL AUTOMÁTICO AL ÚLTIMO MONTAJE ---
+    if (window.__scrollToLast && activeDash === 'operario-montajes' && currentUser && !currentUser.esAdmin) {
+      const userId = currentUser.id || currentUser._docId;
+      const ultimoId = localStorage.getItem('ultimo_montaje_' + userId);
+      
+      let targetEl = null;
+      if (ultimoId) targetEl = document.querySelector(`li[data-mid="${ultimoId}"]`);
+      
+      // Si no lo encuentra por ID, busca el primer montaje en curso o pausado
+      if (!targetEl) {
+        const activo = ms.find(m => m.estado === 'curso' || m.estado === 'pausado');
+        if (activo) targetEl = document.querySelector(`li[data-mid="${activo.id}"]`);
+      }
+
+      if (targetEl) {
+        window.__scrollToLast = false; // Desactivar para no repetir
+        setTimeout(() => {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          targetEl.style.transition = 'background-color 0.5s';
+          const bgOriginal = targetEl.style.backgroundColor;
+          targetEl.style.backgroundColor = 'rgba(6, 182, 212, 0.25)'; // Iluminar
+          setTimeout(() => { targetEl.style.backgroundColor = bgOriginal; }, 2500);
+        }, 600); // Esperar 600ms para asegurar que el móvil pintó la lista
+      }
+    }
+  }
+}
+      let rk = $('op-resumen-kpis');
+      if (rk) {
+        let balance = ms.reduce((b,m) => m.estado==='pendiente'?b:b+((Number(m.horasEstimadas)||0)*3600 - segundosDeMontaje(m)), 0);
+        let esExc = balance < 0;
+        rk.innerHTML = `
+          <div class="kpi kpi-primary"><span class="kpi-ico">📦</span><span class="kpi-k">Montajes</span><span class="kpi-v">${ms.length}</span></div>
+          <div class="kpi kpi-ok"><span class="kpi-ico">✅</span><span class="kpi-k">Hechos</span><span class="kpi-v">${hechos}</span></div>
+          <div class="kpi kpi-warn"><span class="kpi-ico">⏳</span><span class="kpi-k">Pendientes</span><span class="kpi-v">${pend}</span></div>
+          <div class="kpi ${esExc?'kpi-bad':'kpi-ok'}"><span class="kpi-ico">${esExc?'⚠':'💚'}</span><span class="kpi-k">${esExc?'Excedido':'Ahorro'}</span><span class="kpi-v">${Math.abs(balance)<1?'—':fmtH(Math.abs(balance)/3600)}</span></div>
+        `;
+      }
+
+      let enCurso = ms.find(m=>m.estado==='curso');
+      const tr = $('op-trabajo-real'); if (tr) tr.textContent = fmtH(real / 3600);
+      const trs = $('op-trabajo-real-sub'); if (trs) trs.textContent = `de ${fmtH(est)} est.`;
+
+// CALCULAR Y MOSTRAR EL PRIMER MONTAJE CON FECHA Y HORA
+// ARREGLO: Solo cuenta si realmente tiene tiempo trabajado (mayor que 0)
+let montajesIniciados = ms.filter(m => m.primerInicio && segundosDeMontaje(m) > 0);
+
+let primerMontajeGlobal = null;
+if (montajesIniciados.length > 0) {
+  primerMontajeGlobal = montajesIniciados.reduce((prev, curr) => (prev.primerInicio < curr.primerInicio) ? prev : curr);
+}
+
+const pi = $('op-primer-inicio');
+const pis = $('op-primer-inicio-sub');
+if (pi && pis) {
+  if (primerMontajeGlobal) {
+    const d = new Date(primerMontajeGlobal.primerInicio);
+    pi.textContent = pad(d.getDate()) + '/' + pad(d.getMonth()+1) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    pis.textContent = primerMontajeGlobal.nombre;
+  } else {
+    pi.textContent = '—';
+    pis.textContent = 'Sin iniciar';
+  }
+}
+
+
+      let balance = ms.reduce((b,m) => m.estado==='pendiente'?b:b+((Number(m.horasEstimadas)||0)*3600 - segundosDeMontaje(m)), 0);
+      let ahBox = $('op-ahorro-box');
+      if (ahBox) {
+        if (Math.abs(balance) >= 10) {
+          let esExc = balance < 0, absS = Math.abs(balance);
+          ahBox.className = 'kpi ' + (esExc ? 'kpi-bad' : 'kpi-ok');
+          const kEl = ahBox.querySelector('.kpi-k'); if (kEl) kEl.textContent = esExc ? 'Excedido' : 'Ahorro';
+          const vEl = $('op-ahorro'); if (vEl) vEl.textContent = fmtH(absS/3600);
+          const sEl = $('op-ahorro-sub'); if (sEl) sEl.textContent = `- ${fmtCrono(absS)}`;
+        } else {
+          ahBox.className = 'kpi';
+          const kEl = ahBox.querySelector('.kpi-k'); if (kEl) kEl.textContent = 'Balance';
+          const vEl = $('op-ahorro'); if (vEl) vEl.textContent = '—';
+          const sEl = $('op-ahorro-sub'); if (sEl) sEl.textContent = '';
+        }
+      }
+
+      
+      let hayCurso = !!enCurso;
+      let hayPausa = ms.some(m=>m.estado==='pausado');
+
+      const qt = $('op-quedan-tiempo'), qf = $('op-quedan-fecha');
+if (qt && qf) {
+  // Si no hay montajes, o si no quedan pendientes ni en curso ni pausados... ¡Todo hecho!
+  if (!ms.length) { 
+    qt.textContent = '—'; 
+    qf.textContent = 'Sin montajes'; 
+  }
+  else if (pend === 0 && !hayCurso && !hayPausa) { 
+    qt.textContent = 'Todo hecho'; 
+    qt.style.color = 'var(--ok)'; 
+    qf.textContent = ''; 
+  }
+  else {
+    
+          qt.textContent = fmtH(rem/3600);
+          if (hayCurso) {
+            const nombresCurso = ms.filter(m => m.estado === 'curso').map(m => m.por || m.nombre);
+            qf.textContent = `En curso: ${nombresCurso.join(', ')}`;
+          } else if (hayPausa) qf.textContent = 'En pausa';
+          else {
+            const fin = sumarTiempoLaboral(new Date(), rem);
+            qf.textContent = `Fin est. ${fmtFinEstimado(fin)}`;
+          }
+        }
+      }
+
+      actualizarTabla(ms);
+    }
+    
+    // ============ VISTA OPERARIO: RENDIMIENTO ============
+// ============ VISTA OPERARIO: RENDIMIENTO ============
+if (activeDash === 'operario-rendimiento') {
+  let mios = (state.montajesOp || []).filter(m => esMio(m) && m.estado !== 'pendiente');
+  mios.sort((a, b) => (a.primerInicio || 0) - (b.primerInicio || 0));
+
+  let htmlTb = '', tR = 0, tE = 0, tD = 0, totalReunionMin = 0;
+
+mios.forEach((m, idx) => {
+  let rS = segundosDeMontaje(m), rH = rS / 3600;
+  let eH = parseNum(m.horasEstimadas) || 0;
+  let dif = eH - rH;
+  
+  // Sumamos el tiempo de reunión que tiene este montaje
+  let mReunion = parseNum(m.descuentoReunion) || 0;
+  totalReunionMin += mReunion;
+  let reunionH = mReunion / 60;
+  
+  tR += rH; 
+  tE += eH; 
+  tD += dif;
+
+  let dStr = '—', dCls = '';
+  if (eH > 0) {
+    if (dif > 0.0001) { dStr = '+' + fmtH3(dif); dCls = 'diff-pos'; }
+    else if (dif < -0.0001) { dStr = fmtH3(dif); dCls = 'diff-neg'; }
+    else dStr = '0,000';
+  }
+
+  // NUEVO: Calcular Inicio y Fin
+  let startStr = '—';
+  let endStr = '—';
+  if (m.primerInicio) {
+     let dStart = new Date(m.primerInicio);
+     startStr = pad(dStart.getDate()) + '/' + pad(dStart.getMonth()+1) + ' ' + pad(dStart.getHours()) + ':' + pad(dStart.getMinutes());
+     
+     if (m.estado === 'hecho' || m.estado === 'pausado') {
+       let dEnd = new Date(m.primerInicio + (rS * 1000));
+       endStr = pad(dEnd.getDate()) + '/' + pad(dEnd.getMonth()+1) + ' ' + pad(dEnd.getHours()) + ':' + pad(dEnd.getMinutes());
+     } else if (m.estado === 'curso') {
+       endStr = 'En curso';
+     }
+  }
+
+  // Si tiene reunión, se lo añadimos al lado del tiempo real en naranja
+  let realDisplay = fmtH3(rH);
+  if (reunionH > 0) {
+    realDisplay += `<br><span style="font-size:0.7rem; color:var(--warn); font-weight:800; white-space:nowrap;">+${fmtH3(reunionH)}☕</span>`;
+  }
+
+  htmlTb += `<tr>
+    <td>${idx+1}</td>
+    <td>${esc(m.nombre)}</td>
+    <td style="font-size:0.75rem; color:var(--muted);">${startStr}</td> <!-- NUEVO -->
+    <td style="font-size:0.75rem; color:var(--muted);">${endStr}</td>   <!-- NUEVO -->
+    <td>${eH > 0 ? fmtH3(eH) : '—'}</td>
+    <td>${realDisplay}</td>
+    <td class="${dCls}">${dStr}</td>
+  </tr>`;
+});
+
+const body = $('rend-tbody'); 
+if (body) {
+  body.innerHTML = htmlTb || `<tr><td colspan="7" class="muted" style="text-align:center;">Aún no has ejecutado ningún montaje.</td></tr>`;
+}
+
+const foot = $('rend-tfoot');
+if (foot) {
+  let tDStr = '0,000', tDCls = '';
+  if (tD > 0.0001) { tDStr = '+' + fmtH3(tD); tDCls = 'diff-pos'; }
+  else if (tD < -0.0001) { tDStr = fmtH3(tD); tDCls = 'diff-neg'; }
+  
+  // Calculamos el total absoluto (Trabajo + Reunión)
+  let totalGeneral = tR + (totalReunionMin / 60);
+  let tRDisplay = `<b>${fmtH3(totalGeneral)}</b>`;
+  
+  if (totalReunionMin > 0) {
+    tRDisplay += `<br><span style="font-size:0.7rem; color:var(--warn); font-weight:800; white-space:nowrap;">(${fmtH3(tR)} + ${fmtH3(totalReunionMin/60)}☕)</span>`;
+  }
+  
+  // Ajustamos el colspan a 4 por las dos columnas nuevas
+  foot.innerHTML = `<tr>
+    <td colspan="4">Totales</td>
+    <td>${fmtH3(tE)}</td>
+    <td>${tRDisplay}</td>
+    <td class="${tDCls}">${tDStr}</td>
+  </tr>`;
+}
+
+  // KPIs de Rendimiento con desglose de Reunión
+  let totalReunionH = totalReunionMin / 60;
+  let totalPresencia = tR + totalReunionH;
+
+  let rk = $('rend-kpis');
+  if (rk) {
+    let esExc = tD < 0;
+    let pct = tE > 0 ? ((tR / tE) * 100).toFixed(1) : 0; 
+
+    rk.innerHTML = `
+      <div class="kpi kpi-primary"><span class="kpi-ico">🛠️</span><span class="kpi-k">Ejecutados</span><span class="kpi-v">${mios.length}</span><span class="kpi-sub">por ti</span></div>
+      
+      <div class="kpi">
+        <span class="kpi-ico">⏱️</span>
+        <span class="kpi-k">Tiempo Total</span>
+        <span class="kpi-v">${fmtH(totalPresencia)}</span>
+        <span class="kpi-sub">${fmtH(tR)} trab. + ${fmtH(totalReunionH)} reunión</span>
+      </div>
+      
+      <div class="kpi ${esExc ? 'kpi-bad' : 'kpi-ok'}">
+        <span class="kpi-ico">${esExc ? '⚠️' : '💚'}</span>
+        <span class="kpi-k">${esExc ? 'Excedido' : 'Ahorro'}</span>
+        <span class="kpi-v">${Math.abs(tD) < 0.005 ? '—' : fmtH(Math.abs(tD))}</span>
+        <span class="kpi-sub">${pct}% del trabajo</span>
+      </div>
+    `;
+  }
+}
+
+    // VISTA ADMIN
+    if (activeDash.startsWith('admin-') && user.esAdmin) {
+      if (document.activeElement !== $('jornada-inicio')) $('jornada-inicio').value = state.jornadaInicio || '';
+      if (document.activeElement !== $('jornada-fin')) $('jornada-fin').value = state.jornadaFin || '';
+      const jt = state.jornadaTarde || { activa: false, inicio: '16:00', fin: '19:00' };
+      if (document.activeElement !== $('jornada-tarde-activa')) $('jornada-tarde-activa').checked = !!jt.activa;
+      $('jornada-tarde-franja').hidden = !jt.activa;
+      if (document.activeElement !== $('jornada-tarde-inicio')) $('jornada-tarde-inicio').value = jt.inicio || '';
+      if (document.activeElement !== $('jornada-tarde-fin')) $('jornada-tarde-fin').value = jt.fin || '';
+
+      const al = state.alarma || { activa: true, minutos: 2, duracion: 30, vibracion: true };
+      if (document.activeElement !== $('alarma-activa')) $('alarma-activa').checked = !!al.activa;
+      if (document.activeElement !== $('alarma-minutos')) $('alarma-minutos').value = al.minutos;
+      if (document.activeElement !== $('alarma-duracion')) $('alarma-duracion').value = al.duracion;
+      if (document.activeElement !== $('alarma-vibracion')) $('alarma-vibracion').checked = !!al.vibracion;
+      if (document.activeElement !== $('jornada-reunion')) $('jornada-reunion').value = state.reunionMinutos || '';
+
+
+      let elFest = $('festivos-list');
+      if (elFest) {
+        if (!state.festivos.length) elFest.innerHTML = `<li class="muted">Sin festivos configurados.</li>`;
+        else {
+          let htmlF = '';
+          state.festivos.slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '')).forEach(f => {
+            htmlF += `<li class="op-item"><span class="op-name"><b>${esc(f.fecha)}</b>${f.nombre ? ' · ' + esc(f.nombre) : ''}</span><button type="button" class="btn-mini danger" data-fest-act="del" data-id="${esc(f.fecha)}">×</button></li>`;
+          });
+          elFest.innerHTML = htmlF;
+        }
+      }
+
+      let elModelos = $('modelos-list');
+      if (elModelos) {
+        let htmlMods = '';
+        state.modelos.forEach(m => {
+          if (editingModeloId === m) {
+            htmlMods += `<li class="op-item editing">
+              <input type="text" data-edit-mod-nombre value="${esc(getModelName(m))}" style="text-transform:uppercase;">
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn-mini" data-mod-act="save" data-id="${esc(m)}">✓</button>
+                <button type="button" class="btn-mini danger" data-mod-act="cancel" data-id="${esc(m)}">×</button>
+              </div>
+            </li>`;
+          } else {
+            // [FIX] "¿Borrar?" en vez de "?"
+            let delBtn = (pendingDeleteModeloId === m)
+              ? `<button type="button" class="btn-mini danger" data-mod-act="del" data-id="${esc(m)}" style="background:var(--bad);color:#fff;">¿Borrar?</button>`
+              : `<button type="button" class="btn-mini danger" data-mod-act="del" data-id="${esc(m)}">×</button>`;
+
+            htmlMods += `<li class="op-item">
+              <span class="op-name">${esc(getModelName(m))}</span>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn-mini" data-mod-act="edit" data-id="${esc(m)}">✏</button>
+                ${delBtn}
+              </div>
+            </li>`;
+          }
+        });
+        elModelos.innerHTML = htmlMods || `<li class="muted">Sin modelos.</li>`;
+      }
+
+      let tabsModCat = $('tabs-modelos-catalogo');
+      if (tabsModCat) {
+        let htmlTM = '';
+        state.modelos.forEach(m => {
+          let activo = state.modeloActivoAdmin === m;
+          htmlTM += `<button type="button" class="btn-mini ${activo?'active':''}" data-modelo="${esc(m)}" style="${activo?'background:var(--primary);color:#fff;border-color:var(--primary);':''}">${esc(getModelName(m))}</button>`;
+        });
+        tabsModCat.innerHTML = htmlTM;
+      }
+
+      let selModOp = $('add-op-modelo');
+      if (selModOp) {
+        const prev = selModOp.value;
+        selModOp.innerHTML = state.modelos.map(m => `<option value="${m}">${getModelName(m)}</option>`).join('');
+        if (state.modelos.includes(prev)) selModOp.value = prev;
+      }
+
+ let elUsers = $('usuarios-list');
+if (elUsers) {
+  let htmlUsers = '';
+  
+  // ORDENAR LOS USUARIOS ALFABÉTICAMENTE POR NOMBRE
+  const usuariosOrdenados = [...state.accesos].sort((a, b) => 
+    String(a.nombre).localeCompare(String(b.nombre), undefined, { numeric: true, sensitivity: 'base' })
+  );
+
+  usuariosOrdenados.forEach(u => {
+    if (editingUserId === u.id) {
+      htmlUsers += `<li class="op-item editing"><input type="text" data-edit-u-nombre value="${esc(u.nombre)}"><input type="text" data-edit-u-codigo value="${esc(u.codigo)}"><input type="password" data-edit-u-pin value="${esc(u.pin)}"><button type="button" class="btn-mini" data-u-act="save" data-id="${esc(u.id)}">✓</button><button type="button" class="btn-mini danger" data-u-act="cancel" data-id="${esc(u.id)}">✕</button></li>`;
+    } else {
+      let delBtn = `<button type="button" class="btn-mini danger" data-u-act="del" data-id="${esc(u.id)}">×</button>`;
+      
+      // --- NUEVO: COMPROBAR ESTADO ---
+      // Buscamos el estado usando tanto u.id como u._docId por si acaso
+      let est = state.estadoUsuarios[u.id] || state.estadoUsuarios[u._docId];
+      
+      let badgeEst = `<span style="font-size:0.7rem; font-weight:800; color:#888; background:rgba(255,255,255,0.05); padding:2px 6px; border-radius:4px; margin-left:4px;">⚪ Inactivo</span>`;
+      if (est === 'curso') {
+        badgeEst = `<span style="font-size:0.7rem; font-weight:800; color:#10b981; background:rgba(16,185,129,0.15); padding:2px 6px; border-radius:4px; margin-left:4px;">🟢 Trabajando</span>`;
+      }
+      if (est === 'pausado') {
+        badgeEst = `<span style="font-size:0.7rem; font-weight:800; color:#f59e0b; background:rgba(245,158,11,0.15); padding:2px 6px; border-radius:4px; margin-left:4px;">🟡 En pausa</span>`;
+      }
+      // -------------------------------
+
+      htmlUsers += `<li class="op-item">
+        <span class="op-name" style="display:flex; flex-wrap:wrap; align-items:center; gap:4px;">
+          ${esc(u.nombre)} <small style="color:var(--muted)">(${esc(u.codigo)})</small> 
+          ${u.esAdmin?'<span class="badge-estado hecho">Admin</span>':''}
+          ${badgeEst}
+        </span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn-mini" data-u-act="edit" data-id="${esc(u.id)}">✏</button>
+          ${delBtn}
+        </div>
+      </li>`;
+    }
+  });
+  elUsers.innerHTML = htmlUsers;
+}
+ 
+      let elPuestos = $('puestos-list');
+      if (elPuestos) {
+        let htmlPuestos = '';
+        state.puestos.forEach(p => {
+          if (editingPuestoId === p.id) {
+            htmlPuestos += `<li class="op-item editing"><input type="text" data-edit-p-nombre value="${esc(p.nombre)}"><button type="button" class="btn-mini" data-p-act="save" data-id="${esc(p.id)}">✓</button><button type="button" class="btn-mini danger" data-p-act="cancel" data-id="${esc(p.id)}">✕</button></li>`;
+          } else {
+            let delBtn = (pendingDeletePuestoId === p.id) ? `<button type="button" class="btn-mini danger" data-p-act="del" data-id="${esc(p.id)}" style="background:var(--bad);color:#fff;">¿Borrar?</button>` : `<button type="button" class="btn-mini danger" data-p-act="del" data-id="${esc(p.id)}">×</button>`;
+            htmlPuestos += `<li class="op-item"><span class="op-name">${esc(p.nombre)}</span><button type="button" class="btn-mini" data-p-act="edit" data-id="${esc(p.id)}">✏</button>${delBtn}</li>`;
+          }
+        });
+        elPuestos.innerHTML = htmlPuestos;
+      }
+
+      document.querySelectorAll('.modelo-tab').forEach(t => {
+        const activo = t.getAttribute('data-modelo') === state.modeloActivoAdmin;
+        t.style.background = activo ? 'var(--primary)' : 'var(--bg)';
+        t.style.color = activo ? '#fff' : 'var(--text)';
+        t.style.borderColor = activo ? 'var(--primary)' : 'var(--border)';
+      });
+      let mid = state.modeloActivoAdmin, k = state.activeRole, arr = catalogoModeloRol(mid, k), elCat = $('catalogo-list');
+
+// ORDENAR EL CATÁLOGO POR NOMBRE
+arr = [...arr].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), undefined, { numeric: true, sensitivity: 'base' }));
+
+if (elCat) {
+        if (!arr.length) elCat.innerHTML = `<li class="muted">Sin montajes.</li>`;
+        else {
+          let html = '';
+          arr.forEach(m => {
+            if (editingCatId === m.id) {
+              html += `<li class="montaje editing"><div style="display:flex;flex-direction:column;gap:6px;flex:1 1 auto;min-width:0;"><input type="text" data-cat-edit-nombre value="${esc(m.nombre)}"><input type="text" data-cat-edit-horas inputmode="decimal" value="${String(m.horasEstimadas).replace('.', ',')}"></div><div class="m-acciones"><button type="button" class="btn-mini" data-cat-act="save" data-id="${esc(m.id)}">✓</button><button type="button" class="btn-mini danger" data-cat-act="cancel" data-id="${esc(m.id)}">✕</button></div></li>`;
+            } else {
+              html += `<li class="montaje"><div class="m-main"><div class="m-nombre">${esc(m.nombre)} <span class="badge-cat">${getModelName(mid)}</span></div><div class="m-horas">${fmtH(m.horasEstimadas)} - ${fmtCrono(m.horasEstimadas*3600)}</div></div><div class="m-acciones"><button type="button" class="btn-mini" data-cat-act="edit" data-id="${esc(m.id)}">✏</button><button type="button" class="btn-mini danger" data-cat-act="del" data-id="${esc(m.id)}">×</button></div></li>`;
+            }
+          });
+          elCat.innerHTML = html;
+        }
+      }
+
+      let htmlOpsList = '';
+      state.operaciones.forEach(op => {
+        let activa = op.id === state.operacionActivaAdmin;
+        if (editingOpId === op.id) {
+          htmlOpsList += `<li class="op-item editing"><input type="text" data-edit-op-nombre value="${esc(op.nombre)}"><button type="button" class="btn-mini" data-op-act="save" data-id="${esc(op.id)}">✓</button><button type="button" class="btn-mini danger" data-op-act="cancel" data-id="${esc(op.id)}">✕</button></li>`;
+        } else {
+          let delBtn = (pendingDeleteOpId === op.id) ? `<button type="button" class="btn-mini danger" data-op-act="del" data-id="${esc(op.id)}" style="background:var(--bad);color:#fff;">¿Borrar?</button>` : `<button type="button" class="btn-mini danger" data-op-act="del" data-id="${esc(op.id)}">×</button>`;
+          htmlOpsList += `<li class="op-item ${activa?'active':''}" data-op="${esc(op.id)}"><span class="op-name"><span class="modelo-badge">${getModelName(op.modeloId)}</span>${esc(op.nombre)}</span><button type="button" class="btn-mini" data-op-act="edit" data-id="${esc(op.id)}">✏</button>${delBtn}</li>`;
+        }
+      });
+      const opsListEl = $('ops-list'); if (opsListEl) opsListEl.innerHTML = htmlOpsList;
+
+      let selA = $('op-selector-admin');
+      if (selA) {
+        selA.innerHTML = state.operaciones.map(o => `<option value="${esc(o.id)}" ${o.id===state.operacionActivaAdmin?'selected':''}>${getModelName(o.modeloId)} · ${esc(o.nombre)}</option>`).join('');
+        let opAct = getActiveAdminOp();
+        const adminOpEl = $('admin-op-nombre');
+        if (adminOpEl && opAct) adminOpEl.innerHTML = `<span class="modelo-badge">${getModelName(opAct.modeloId)}</span>${esc(opAct.nombre)}`;
+      }
+
+      let elAdmin = $('admin-list');
+
+// 1. Obtenemos TODOS los montajes de la operación activa
+let msAdmin = (state.montajesAdmin || []).filter(m => m.operacionId === state.operacionActivaAdmin);
+
+// 2. Si hemos pulsado una pestaña (state.activeRole tiene valor), filtramos por ese puesto
+if (state.activeRole) {
+  msAdmin = msAdmin.filter(m => m.puestoId === state.activeRole);
+}
+
+// 3. ORDENAR LOS MONTAJES POR NOMBRE
+msAdmin.sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), undefined, { numeric: true, sensitivity: 'base' }));
+
+if (elAdmin) {
+  if (!msAdmin.length) {
+    elAdmin.innerHTML = `<li class="muted">No hay montajes ${state.activeRole ? 'en este puesto' : 'en esta operación'}.</li>`;
+  } else {
+    let html = '';
+    msAdmin.forEach(m => {
+  // Aviso de 0 horas
+  let e = parseNum(m.horasEstimadas) || 0;
+  let estTxt = e > 0 
+    ? fmtH(e) + ' - ' + fmtCrono(e*3600) 
+    : '<span style="color:var(--bad); font-weight:800;">⚠️ 0 h (¡Corregir!)</span>';           
+let cronoTxt = m.estado !== 'pendiente' ? fmtCrono(segundosDeMontaje(m)) : '';
+            let alerta = (m.alertaDisparada && m.estado === 'curso') ? ' <span class="badge-alerta">⏰</span>' : '';
+if (editingId === m.id) {
+  let startObj = m.primerInicio ? new Date(m.primerInicio) : new Date();
+  if (!m.primerInicio) startObj.setHours(8, 0, 0, 0);
+  let startStr = pad(startObj.getHours()) + ':' + pad(startObj.getMinutes());
+  let endObj = new Date(startObj.getTime() + segundosDeMontaje(m) * 1000);
+  let endStr = pad(endObj.getHours()) + ':' + pad(endObj.getMinutes());
+  
+  let opcionesOperarios = `<option value="">-- Sin asignar --</option>`;
+  state.accesos.filter(u => !u.esAdmin).forEach(u => {
+    const seleccionado = (m.porId === u.id || m.porId === u._docId || m.por === u.nombre) ? 'selected' : '';
+    opcionesOperarios += `<option value="${esc(u.id || u._docId)}" ${seleccionado}>${esc(u.nombre)}</option>`;
+  });
+
+  // NUEVO: Recogemos los minutos de reunión actuales
+  let minReunion = parseNum(m.descuentoReunion) || 0;
+
+  html += `<li class="montaje editing">
+    <div style="display:flex; flex-direction:column; gap:8px; flex:1 1 auto; min-width:0;">
+      <label style="font-size:0.7rem; color:var(--muted); font-weight:800; margin-bottom:-4px;">NOMBRE</label>
+      <input type="text" data-edit-nombre value="${esc(m.nombre)}" style="padding:8px;">
+      
+      <div style="display:flex; gap:8px;">
+        <div style="flex:1; display:flex; flex-direction:column;">
+          <label style="font-size:0.7rem; color:var(--muted); font-weight:800; margin-bottom:2px;">HORAS EST.</label>
+          <input type="text" data-edit-horas inputmode="decimal" value="${String(e).replace('.', ',')}" style="padding:8px;">
+        </div>
+        <div style="flex:1; display:flex; flex-direction:column;">
+          <label style="font-size:0.7rem; color:var(--primary); font-weight:800; margin-bottom:2px;">ASIGNAR A</label>
+          <select data-edit-operario style="padding:8px; border-color:var(--primary); color:var(--primary); font-weight:800;">
+            ${opcionesOperarios}
+          </select>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px; margin-top:4px;">
+        <div style="flex:1; display:flex; flex-direction:column;">
+          <label style="font-size:0.7rem; color:var(--muted); font-weight:800; margin-bottom:2px;">DESDE (Inicio)</label>
+          <input type="time" data-edit-desde value="${startStr}" style="padding:8px;">
+        </div>
+        <div style="flex:1; display:flex; flex-direction:column;">
+          <label style="font-size:0.7rem; color:var(--muted); font-weight:800; margin-bottom:2px;">HASTA (Fin)</label>
+          <input type="time" data-edit-hasta value="${endStr}" style="padding:8px;">
+        </div>
+        <!-- NUEVO CAMPO DE REUNIÓN -->
+        <div style="flex:1; display:flex; flex-direction:column;">
+          <label style="font-size:0.7rem; color:var(--warn); font-weight:800; margin-bottom:2px;" title="Minutos de reunión descontados">☕ MIN. REUNIÓN</label>
+          <input type="number" data-edit-reunion value="${minReunion}" style="padding:8px; border-color:var(--warn); color:var(--warn); font-weight:800;">
+        </div>
+      </div>
+    </div>
+    <div class="m-acciones" style="flex-direction:column; justify-content:center;">
+      <button type="button" class="btn-mini" data-act="save-edit" data-id="${esc(m.id)}">✓</button>
+      <button type="button" class="btn-mini danger" data-act="cancel-edit" data-id="${esc(m.id)}">✕</button>
+    </div>
+  </li>`;
+} else {
+  let isOver = m.estado!=='pendiente' && e>0 && segundosDeMontaje(m) > e*3600+1;
+  let dueno = m.por ? ` <span class="badge-dueno">👤 ${esc(m.por)}</span>` : '';
+  
+  // Etiqueta del puesto (OP1, PRE, etc.)
+  let pName = state.puestos.find(p => p.id === m.puestoId)?.nombre || '—';
+  let abrev = '???';
+  if (pName !== '—') {
+    let n = pName.toUpperCase();
+    if (n.includes('OPERARIO')) {
+      let num = n.replace(/[^0-9]/g, '');
+      abrev = 'OP' + (num || '');
+    } else if (n.includes('PREMONTAJE')) abrev = 'PRE';
+    else if (n.includes('RIGIDEZ')) abrev = 'RGD';
+    else if (n.includes('CIERRE')) abrev = 'CIE';
+    else if (n.includes('TQC')) abrev = 'TQC';
+    else abrev = n.substring(0, 3);
+  }
+  let badgePuesto = `<span class="badge-cat" style="background:var(--primary); color:#fff; border:none; font-size:0.65rem; padding:2px 6px; margin-right:6px;">${abrev}</span>`;
+
+  // NUEVO: Etiqueta de reunión (☕)
+  let minReunion = parseNum(m.descuentoReunion) || 0;
+  let badgeReunion = minReunion > 0 ? `<span class="badge-cat" style="background:var(--warn); color:#fff; border:none; margin-left:6px;">☕ -${fmtH(minReunion/60)}</span>` : '';
+
+  html += `<li class="montaje ${m.estado} ${isOver?'over':''}">
+    <div class="m-main">
+      <div class="m-row1">
+        <div class="m-nombre">
+          ${badgePuesto}${esc(m.nombre)}${dueno} 
+          <span class="badge-estado ${m.estado}">${m.estado}</span>${alerta}${badgeReunion}
+        </div>
+        ${cronoTxt?`<div class="m-crono">${cronoTxt}</div>`:''}
+      </div>
+      <div class="m-horas" style="margin-top:4px;">${estTxt}</div>
+      <div class="m-fechas">${fechasLine(m)}</div>
+    </div>
+    <div class="m-acciones">
+      ${m.estado==='hecho' ? `<button type="button" class="btn-mini" data-act="reopen" data-id="${esc(m.id)}" title="Desbloquear">🔓</button>` : ''}
+      <button type="button" class="btn-mini" data-act="edit" data-id="${esc(m.id)}">✏</button>
+      <button type="button" class="btn-mini danger" data-act="del" data-id="${esc(m.id)}">×</button>
+    </div>
+  </li>`;
+
+            }
+          });
+          elAdmin.innerHTML = html;
+        }
+      }
+
+      // [FIX] Solo renderizar informe si estamos en esa vista
+      if (activeDash === 'admin-informe') {
+        populateInformeSelects();
+      }
+    }
+  }
+
+  function actualizarTabla(ms) {
+  let htmlTb = '', tR = 0, tE = 0, tD = 0;
+  
+  ms.forEach((m, idx) => {
+    let rS = segundosDeMontaje(m), rH = rS / 3600, eH = parseNum(m.horasEstimadas) || 0, dif = eH - rH;
+    
+    let tieneTrabajo = (rS > 0) || (m.estado !== 'pendiente');
+    let hasSt = !!m.primerInicio && tieneTrabajo;
+    
+    tR += tieneTrabajo ? rH : 0; 
+    tE += eH; 
+    if(hasSt) tD += dif;
+    
+    let dStr = '—', dCls = '';
+    if (hasSt && eH > 0) {
+      if (dif > 0.0001) { dStr = '+' + fmtH3(dif); dCls = 'diff-pos'; }
+      else if (dif < -0.0001) { dStr = fmtH3(dif); dCls = 'diff-neg'; }
+      else dStr = '0,000';
+    }
+
+    // Calcular Inicio y Fin
+    let startStr = '—';
+    let endStr = '—';
+    if (m.primerInicio) {
+       let dStart = new Date(m.primerInicio);
+       startStr = pad(dStart.getDate()) + '/' + pad(dStart.getMonth()+1) + ' ' + pad(dStart.getHours()) + ':' + pad(dStart.getMinutes());
+       
+       if (m.estado === 'hecho' || m.estado === 'pausado') {
+         let dEnd = new Date(m.primerInicio + (rS * 1000));
+         endStr = pad(dEnd.getDate()) + '/' + pad(dEnd.getMonth()+1) + ' ' + pad(dEnd.getHours()) + ':' + pad(dEnd.getMinutes());
+       } else if (m.estado === 'curso') {
+         endStr = 'En curso';
+       }
+    }
+
+    let realDisplay = fmtH3(rH);
+    let mReunion = parseNum(m.descuentoReunion) || 0;
+    if (mReunion > 0) {
+      realDisplay += `<br><span style="font-size:0.7rem; color:var(--warn); font-weight:800; white-space:nowrap;">+${fmtH3(mReunion/60)}☕</span>`;
+    }
+
+    htmlTb += `<tr>
+      <td>${idx+1}</td>
+      <td>${esc(m.nombre)}</td>
+      <td style="font-size:0.75rem; color:var(--muted);">${startStr}</td>
+      <td style="font-size:0.75rem; color:var(--muted);">${endStr}</td>
+      <td>${realDisplay}</td>
+      <td>${eH>0?fmtH3(eH):'—'}</td>
+      <td class="${dCls}">${dStr}</td>
+    </tr>`;
+  });
+  
+  const body = $('tabla-tiempos-body'); if (body) body.innerHTML = htmlTb;
+  
+  let tDStr = '0,000', tDCls = '';
+  if (tD > 0.0001) { tDStr = '+' + fmtH3(tD); tDCls = 'diff-pos'; }
+  else if (tD < -0.0001) { tDStr = fmtH3(tD); tDCls = 'diff-neg'; }
+  
+  const foot = $('tabla-tiempos-foot'); 
+  if (foot) {
+    foot.innerHTML = `<tr>
+      <td colspan="4">Totales</td>
+      <td>${fmtH3(tR)}</td>
+      <td>${fmtH3(tE)}</td>
+      <td class="${tDCls}">${tDStr}</td>
+    </tr>`;
+  }
+}
+
+  // 4. GESTIÓN DE DATOS (FIREBASE)
+  async function saveConfig() {
+    await setDoc(doc(db, "config", "global"), {
+      puestos: state.puestos,
+      modelos: state.modelos,
+      jornadaInicio: state.jornadaInicio,
+      jornadaFin: state.jornadaFin,
+      jornadaTarde: state.jornadaTarde,
+      festivos: state.festivos,
+      alarma: state.alarma,
+       reunionMinutos: state.reunionMinutos,
+      catalogo: state.catalogo,
+      modeloActivoAdmin: state.modeloActivoAdmin
+    }, { merge: true });
+  }
+
+  async function actualizarMontaje(id, data) {
+    await updateDoc(doc(db, "montajes", id), data);
+  }
+
+  async function borrarMontaje(id) {
+    await deleteDoc(doc(db, "montajes", id));
+  }
+
+  // 5. EVENTOS DE LA INTERFAZ
+  $('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    let cod = $('login-codigo').value.trim();
+    let pin = $('login-pin').value.trim();
+    $('login-error').style.display = 'none';
+
+    let user = state.accesos.find(u => u.codigo === cod && u.pin === pin);
+    if (user) {
+      currentUser = user;
+      localStorage.setItem('auth_user', JSON.stringify(user));
+      showApp(true);
+    } else {
+      $('login-error').textContent = "Código o PIN incorrectos.";
+      $('login-error').style.display = 'block';
+    }
+  });
+
+  function showApp(fresh) {
+    appShown = true;
+    window.__scrollToLast = true; // <--- AÑADE ESTA LÍNEA
+    
+    $('loading-screen').style.display = 'none';
+    $('login-screen').style.display = 'none';
+    $('topbar').style.display = 'flex';
+    $('sidebar').style.display = 'flex';
+    $('main').style.display = 'block';
+
+    $('user-email-display').textContent = currentUser.nombre;
+    $('user-role-display').textContent = currentUser.esAdmin ? 'Admin' : 'Operario';
+    $('user-initials').textContent = (currentUser.nombre || 'U').substring(0,2).toUpperCase();
+
+    if (currentUser.esAdmin) {
+      if (!activeDash.startsWith('admin-')) activeDash = 'admin-informe';
+      listenToMontajesAdmin();
+    } else {
+      if (activeDash.startsWith('admin-')) activeDash = 'operario-montajes';
+
+      try {
+        const ultimaOp = localStorage.getItem('ultima_op_' + currentUser.id);
+        if (ultimaOp && state.operaciones.some(o => o.id === ultimaOp)) state.operacionActivaOp = ultimaOp;
+
+        const ultimoPuesto = localStorage.getItem('ultimo_puesto_' + currentUser.id);
+        if (ultimoPuesto && state.puestos.some(p => p.id === ultimoPuesto)) state.activeRole = ultimoPuesto;
+      } catch(e) {}
+
+      listenToMontajes();
+      listenToUserStatus();
+    }
+
+    setDashView(activeDash);
+    startTick();
+
+    if (!currentUser.esAdmin) {
+      
+    }
+  }
+
+  $('btn-menu').addEventListener('click', openSidebar);
+  $('sidebar-overlay').addEventListener('click', closeSidebar);
+
+  $('sidebar').addEventListener('click', e => {
+    const b = e.target.closest('.nav-item');
+    if (!b) return;
+    const v = b.getAttribute('data-view');
+    if (!v) return;
+    if (v.startsWith('admin-') && !currentUser.esAdmin) return showToast('No eres admin', 'bad');
+    setDashView(v);
+  });
+
+  document.addEventListener('change', e => {
+    if (e.target && e.target.id === 'op-selector-op') {
+      state.operacionActivaOp = e.target.value;
+      try { localStorage.setItem('ultima_op_' + currentUser.id, e.target.value); } catch(e){}
+      listenToMontajes();
+      render();
+    }
+    if (e.target && e.target.id === 'op-selector-admin') {
+      state.operacionActivaAdmin = e.target.value;
+      listenToMontajesAdmin();
+      render();
+    }
+    if (e.target.id === 'jornada-inicio') { if (parseTime(e.target.value)) { state.jornadaInicio = e.target.value; saveConfig(); } }
+    if (e.target.id === 'jornada-fin') { if (parseTime(e.target.value)) { state.jornadaFin = e.target.value; saveConfig(); } }
+    if (e.target.id === 'jornada-tarde-activa') { state.jornadaTarde.activa = e.target.checked; saveConfig(); render(); }
+    if (e.target.id === 'jornada-tarde-inicio') { if (parseTime(e.target.value)) { state.jornadaTarde.inicio = e.target.value; saveConfig(); } }
+    if (e.target.id === 'jornada-tarde-fin') { if (parseTime(e.target.value)) { state.jornadaTarde.fin = e.target.value; saveConfig(); } }
+    if (e.target.id === 'alarma-activa') { state.alarma.activa = e.target.checked; saveConfig(); }
+    if (e.target.id === 'alarma-minutos') { state.alarma.minutos = parseInt(e.target.value, 10) || 0; saveConfig(); }
+    if (e.target.id === 'alarma-duracion') { state.alarma.duracion = parseInt(e.target.value, 10) || 30; saveConfig(); }
+    if (e.target.id === 'alarma-vibracion') { state.alarma.vibracion = e.target.checked; saveConfig(); }
+    if (e.target.id === 'jornada-reunion') { state.reunionMinutos = parseInt(e.target.value, 10) || 0; saveConfig(); }
+    if (e.target.id === 'inf-op') { infFiltroOp = e.target.value; renderInformeBody(); }
+    if (e.target.id === 'inf-usuario') { infFiltroUsuario = e.target.value; renderInformeBody(); }
+  });
+
+  document.addEventListener('submit', async e => {
+    const form = e.target;
+    if (!form || !form.id) return;
+
+    if (form.id === 'form-add-usuario') {
+      e.preventDefault();
+      let n = $('add-user-nombre').value.trim();
+      let c = $('add-user-codigo').value.trim();
+      let p = $('add-user-pin').value.trim();
+      if (!c || !p) return showToast("Código y PIN obligatorios", "bad");
+      if (state.accesos.some(u => u.codigo === c)) return showToast("Ese código ya existe", "bad");
+      const nuevoId = uid();
+      try {
+        await setDoc(doc(db, "usuarios", nuevoId), { id: nuevoId, nombre: n || 'Operario', codigo: c, pin: p, esAdmin: false });
+      } catch (err) { return showToast("No se pudo añadir: " + (err.code || err.message), "bad"); }
+      $('add-user-nombre').value = '';
+      $('add-user-codigo').value = '';
+      $('add-user-pin').value = '';
+      showToast('Usuario añadido', 'ok');
+      return;
+    }
+
+    if (form.id === 'form-add-puesto') {
+      e.preventDefault();
+      const nombre = $('add-puesto-nombre').value.trim();
+      if (!nombre) return showToast('Escribe un nombre', 'bad');
+      state.puestos.push({ id: 'p_' + uid(), nombre });
+      await saveConfig();
+      $('add-puesto-nombre').value = '';
+      showToast('Puesto añadido', 'ok');
+      return;
+    }
+
+    if (form.id === 'form-add-modelo') {
+      e.preventDefault();
+      const nombre = $('add-modelo-nombre').value.trim().toLowerCase();
+      if (!nombre) return showToast('Escribe un nombre', 'bad');
+      if (state.modelos.includes(nombre)) return showToast('Ese modelo ya existe', 'bad');
+      state.modelos.push(nombre);
+      if (!state.catalogo[nombre]) state.catalogo[nombre] = {};
+      await saveConfig();
+      $('add-modelo-nombre').value = '';
+      showToast('Modelo añadido', 'ok');
+      return;
+    }
+
+    if (form.id === 'form-add-catalogo') {
+      e.preventDefault();
+      const nombre = $('cat-nombre').value.trim();
+      const horas = parseNum($('cat-horas').value);
+      if (!nombre) return showToast('Escribe un nombre', 'bad');
+      if (!isFinite(horas) || horas < 0) return showToast('Horas no válidas', 'bad');
+      const mid = state.modeloActivoAdmin;
+      const k = state.activeRole;
+      if (!state.catalogo[mid]) state.catalogo[mid] = {};
+      if (!state.catalogo[mid][k]) state.catalogo[mid][k] = [];
+      state.catalogo[mid][k].push({ id: uid(), nombre, horasEstimadas: horas });
+      await saveConfig();
+      $('cat-nombre').value = '';
+      $('cat-horas').value = '';
+      showToast('Montaje añadido al catálogo', 'ok');
+      return;
+    }
+
+    if (form.id === 'form-add-op') {
+      e.preventDefault();
+      const nombre = $('add-op-nombre').value.trim();
+      const mid = $('add-op-modelo').value;
+      if (!nombre) return showToast('Escribe un nombre', 'bad');
+      if (!mid) return showToast('Selecciona un modelo', 'bad');
+      const nuevoId = uid();
+      try {
+        await setDoc(doc(db, "operaciones", nuevoId), { id: nuevoId, nombre, modeloId: mid, modos: {} });
+      } catch (err) {
+        return showToast('No se pudo crear: ' + (err.code || err.message), 'bad');
+      }
+      $('add-op-nombre').value = '';
+      showToast('Operación creada', 'ok');
+      return;
+    }
+
+    if (form.id === 'form-add-festivo') {
+      e.preventDefault();
+      const fecha = $('add-festivo-fecha').value;
+      const nombre = $('add-festivo-nombre').value.trim();
+      if (!fecha) return showToast('Selecciona una fecha', 'bad');
+      if (state.festivos.some(x => x.fecha === fecha)) return showToast('Esa fecha ya está', 'bad');
+      state.festivos.push({ fecha, nombre });
+      await saveConfig();
+      $('add-festivo-fecha').value = '';
+      $('add-festivo-nombre').value = '';
+      showToast('Festivo añadido', 'ok');
+      return;
+    }
+
+    if (form.id === 'form-add-op-montaje') {
+      e.preventDefault();
+      const nombre = $('add-op-m-nombre').value.trim();
+      const horas = parseNum($('add-op-m-horas').value);
+      if (!nombre) return showToast('Escribe un nombre', 'bad');
+      if (!isFinite(horas) || horas < 0) return showToast('Horas no válidas', 'bad');
+      const opId = state.operacionActivaAdmin;
+      const k = state.activeRole;
+      if (!opId) return showToast('Selecciona una operación', 'bad');
+      const nuevoId = uid();
+      try {
+        await setDoc(doc(db, "montajes", nuevoId), {
+          id: nuevoId, operacionId: opId, puestoId: k,
+          nombre, horasEstimadas: horas, estado: 'pendiente',
+          tiempoAcumulado: 0, inicioReal: null,
+          por: null, porId: null, primerInicio: null, alertaDisparada: false
+        });
+      } catch (err) {
+        return showToast('No se pudo añadir: ' + (err.code || err.message), 'bad');
+      }
+      $('add-op-m-nombre').value = '';
+      $('add-op-m-horas').value = '';
+      showToast('Montaje añadido', 'ok');
+      return;
+    }
+  });
+
+  // RESTAURAR SESIÓN AL ARRANCAR
+  try {
+    if (!currentUser) {
+      const saved = localStorage.getItem('auth_user');
+      if (saved) currentUser = JSON.parse(saved);
+    }
+  } catch (err) { console.warn('No se pudo restaurar sesión:', err); }
+
+  // BOTONES GLOBALES
+// BOTONES GLOBALES
+$('btn-logout').addEventListener('click', async () => {
+  // 1. Buscamos si tienes un cronómetro corriendo ahora mismo
+  const montajeEnCurso = (state.montajesOp || []).find(x => x.estado === 'curso' && esMio(x));
+  
+  if (montajeEnCurso) {
+    // Si hay un montaje en marcha, te preguntamos qué hacer con él
+    const decision = await preguntarDecision(
+      'Montaje en curso',
+      `Tienes el montaje "${montajeEnCurso.nombre}" en marcha. ¿Qué hacemos con él antes de cerrar la sesión?`,
+      { pausar: '⏸ Pausar y salir', terminar: '✅ Terminar y salir', cancelar: '✕ Cancelar' }
+    );
+    
+    if (decision === 'cancelar') return; // Si cancela, no cerramos sesión
+    
+    // Si elige pausar o terminar, guardamos los datos del montaje
+    if (decision === 'pausar') {
+      await actualizarMontaje(montajeEnCurso.id, {
+        estado: 'pausado',
+        tiempoAcumulado: segundosDeMontaje(montajeEnCurso),
+        inicioReal: null
+      });
+    } else if (decision === 'terminar') {
+      await actualizarMontaje(montajeEnCurso.id, {
+        estado: 'hecho',
+        tiempoAcumulado: segundosDeMontaje(montajeEnCurso),
+        inicioReal: null
+      });
+    }
+  } else {
+    // Si NO hay montaje en marcha, pedimos confirmación normal para salir
+    const decision = await preguntarDecision(
+      'Cerrar sesión',
+      '¿Estás seguro de que quieres cerrar la sesión?',
+      { pausar: '❌ Cancelar', terminar: '✅ Sí, salir', cancelar: '✕ Cancelar' }
+    );
+    
+    // Si pulsa cualquiera de los dos botones de cancelar, no hacemos nada
+    if (decision === 'pausar' || decision === 'cancelar') return;
+  }
+  
+  // 2. Cerramos la sesión y recargamos
+  try {
+    localStorage.removeItem('auth_user');
+    localStorage.removeItem('dash_view');
+  } catch (e) {}
+  location.reload();
+});
+
+// BOTÓN DE PAUSA PARA REUNIÓN
+document.addEventListener('click', async (e) => {
+  if (e.target && e.target.closest('#btn-pausa-reunion')) {
+    // Buscamos si el operario tiene algún montaje en curso
+    const active = (state.montajesOp || []).find(m => m.estado === 'curso' && esMio(m));
+    
+    if (active) {
+      // Lo pausamos
+      await actualizarMontaje(active.id, {
+        estado: 'pausado',
+        tiempoAcumulado: segundosDeMontaje(active),
+        inicioReal: null
+      });
+      showToast('Reunión iniciada. El montaje se ha pausado.', 'warn');
+    } else {
+      showToast('Reunión iniciada. (No tenías ningún montaje en marcha).', 'warn');
+    }
+
+    // Opcional: Podemos hacer que el móvil vibre o pite al cabo de 10 minutos
+    // para avisar de que la reunión ha terminado.
+    setTimeout(() => {
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 500]);
+      showToast('¡Fin de la reunión! Vuelve a darle al Play.', 'ok');
+      // Reproducir un pitido simple
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.frequency.value = 600;
+        gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1);
+        osc.start(); osc.stop(audioCtx.currentTime + 1);
+      } catch(e) {}
+    }, 10 * 60 * 1000); // 10 minutos
+  }
+});
+
+  $('btn-pdf').addEventListener('click', () => {
+    window.print();
+  });
+$('btn-excel').addEventListener('click', async () => {
+  showToast('Generando Excel...', 'warn');
+  try {
+    const filters = [];
+    if (infFiltroOp) filters.push(where("operacionId", "==", infFiltroOp));
+    if (infFiltroUsuario) filters.push(where("porId", "==", infFiltroUsuario));
+    let snap;
+    if (filters.length) {
+      snap = await getDocs(query(collection(db, "montajes"), ...filters));
+    } else {
+      snap = await getDocs(collection(db, "montajes"));
+    }
+    
+    const all = [];
+    snap.forEach(d => all.push(d.data()));
+    
+    const byOp = {};
+    all.forEach(m => {
+      const workerName = m.por ? `👤 ${m.por}` : (state.puestos.find(p => p.id === m.puestoId)?.nombre || '(Puesto eliminado)');
+      if (!byOp[m.operacionId]) byOp[m.operacionId] = {};
+      if (!byOp[m.operacionId][workerName]) byOp[m.operacionId][workerName] = [];
+      byOp[m.operacionId][workerName].push(m);
+    });
+    
+    let excelHTML = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+    <head>
+      <meta charset="utf-8">
+      <style>
+        table { border-collapse: collapse; margin-bottom: 20px; font-family: Arial, sans-serif; font-size: 12px; }
+        th, td { border: 1px solid #999; padding: 6px; text-align: right; }
+        th { background-color: #f0f0f0; font-weight: bold; text-align: center; }
+        td:first-child, th:first-child { text-align: left; }
+        h2 { font-family: Arial, sans-serif; font-size: 16px; color: #333; }
+        .total-row { background-color: #e6f2ff; font-weight: bold; }
+        .grand-total { background-color: #06b6d4; color: #fff; font-weight: bold; font-size: 14px; }
+      </style>
+    </head>
+    <body>`;
+    
+    excelHTML += `<h2>Informe de Tiempos</h2>`;
+
+    const sortedOpIds = Object.keys(byOp).sort((a, b) => {
+      const opA = getOpById(a), opB = getOpById(b);
+      return String(opA ? opA.nombre : 'ZZZ').localeCompare(String(opB ? opB.nombre : 'ZZZ'), undefined, { numeric: true });
+    });
+
+    sortedOpIds.forEach(opId => {
+      const op = getOpById(opId);
+      const opName = op ? op.nombre : '(Operación eliminada)';
+      const modName = op ? getModelName(op.modeloId) : '?';
+      
+      excelHTML += `<h3>${modName} - ${opName}</h3>`;
+      
+      const sortedWorkers = Object.keys(byOp[opId]).sort((a, b) => {
+        return String(a).localeCompare(String(b), undefined, { numeric: true });
+      });
+
+      sortedWorkers.forEach(workerName => {
+        const ms = byOp[opId][workerName];
+        
+        // Cabecera del Excel con las nuevas columnas
+excelHTML += `<table><thead><tr>
+  <th colspan="8" style="background-color:#d9e1f2; font-size:14px;">Trabajador: ${workerName}</th>
+</tr></thead><tbody>`;
+
+const msCalc = ms.filter(m => m.estado === 'hecho' || m.estado === 'curso' || m.estado === 'pausado');
+const realH = msCalc.reduce((s, m) => s + segundosDeMontaje(m), 0) / 3600;
+const estH = ms.reduce((s, m) => s + (parseNum(m.horasEstimadas) || 0), 0);
+const done = ms.filter(m => m.estado === 'hecho').length;
+const dif = estH - realH;
+
+// Fila de resumen (ajustada a 8 columnas)
+excelHTML += `<tr class="total-row">
+  <td colspan="2"><b>RESUMEN</b></td>
+  <td colspan="2">${done} / ${ms.length} hechos</td>
+  <td colspan="2">${Number(estH).toFixed(3).replace('.', ',')} h</td>
+  <td colspan="2">${Number(realH).toFixed(3).replace('.', ',')} h</td>
+</tr>`;
+
+// Cabecera de los montajes
+excelHTML += `<tr>
+  <th>Montaje</th>
+  <th>Puesto</th>
+  <th>Estado</th>
+  <th>Inicio</th> <!-- NUEVO -->
+  <th>Fin</th>    <!-- NUEVO -->
+  <th>Estimado (h)</th>
+  <th>Real (h)</th>
+  <th>Diferencia (h)</th>
+</tr>`;
+
+const msOrdenados = [...ms].sort((a, b) => {
+  const orden = { 'curso': 1, 'pausado': 2, 'pendiente': 3, 'hecho': 4 };
+  const diffEstado = orden[a.estado] - orden[b.estado];
+  if (diffEstado !== 0) return diffEstado;
+  return String(a.nombre).localeCompare(String(b.nombre), undefined, { numeric: true });
+});
+
+msOrdenados.forEach(m => {
+  const rS = segundosDeMontaje(m);
+  const rH = rS / 3600;
+  const eH = parseNum(m.horasEstimadas) || 0;
+  const d = eH - rH;
+  let dStr = '';
+  if (m.primerInicio && eH > 0) {
+    dStr = (d >= 0 ? '+' : '') + Number(d).toFixed(3).replace('.', ',');
+  }
+  
+  let estadoTxt = m.estado === 'curso' ? 'En curso' : m.estado === 'pausado' ? 'Pausado' : m.estado === 'hecho' ? 'Hecho' : 'Pendiente';
+  const pName = state.puestos.find(p => p.id === m.puestoId)?.nombre || '-';
+
+  // NUEVO: Calcular Inicio y Fin para el Excel
+  let startStr = '-';
+  let endStr = '-';
+  if (m.primerInicio) {
+     let dStart = new Date(m.primerInicio);
+     startStr = pad(dStart.getDate()) + '/' + pad(dStart.getMonth()+1) + ' ' + pad(dStart.getHours()) + ':' + pad(dStart.getMinutes());
+     if (m.estado === 'hecho' || m.estado === 'pausado') {
+       let dEnd = new Date(m.primerInicio + (rS * 1000));
+       endStr = pad(dEnd.getDate()) + '/' + pad(dEnd.getMonth()+1) + ' ' + pad(dEnd.getHours()) + ':' + pad(dEnd.getMinutes());
+     } else if (m.estado === 'curso') {
+       endStr = 'En curso';
+     }
+  }
+  
+  excelHTML += `<tr>
+    <td>${m.nombre}</td>
+    <td style="text-align:center;">${pName}</td>
+    <td style="text-align:center;">${estadoTxt}</td>
+    <td style="text-align:center; font-size:11px;">${startStr}</td> <!-- NUEVO -->
+    <td style="text-align:center; font-size:11px;">${endStr}</td>   <!-- NUEVO -->
+    <td>${eH > 0 ? Number(eH).toFixed(3).replace('.', ',') : '-'}</td>
+    <td>${m.primerInicio ? Number(rH).toFixed(3).replace('.', ',') : '-'}</td>
+    <td>${dStr || '-'}</td>
+  </tr>`;
+});
+        
+        excelHTML += `</tbody></table><br>`;
+      });
+    });
+
+    let globalEst = 0, globalReal = 0, globalDone = 0, globalTotal = 0, globalPend = 0, globalCurso = 0;
+    all.forEach(m => {
+      globalTotal++;
+      if (m.estado === 'hecho') globalDone++;
+      else if (m.estado === 'curso' || m.estado === 'pausado') globalCurso++;
+      else globalPend++;
+      
+      globalEst += Number(m.horasEstimadas) || 0;
+      
+      if (m.estado !== 'pendiente') {
+        globalReal += segundosDeMontaje(m) / 3600;
+      }
+    });
+    const globalDif = globalEst - globalReal;
+
+    excelHTML += `<br><h2>TOTALES GLOBALES</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Total</th>
+          <th>Pendientes</th>
+          <th>En curso/Pausa</th>
+          <th>Hechos</th>
+          <th>Estimado Total (h)</th>
+          <th>Real Total (h)</th>
+          <th>Diferencia Global (h)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="grand-total">
+          <td style="text-align:center;">${globalTotal}</td>
+          <td style="text-align:center;">${globalPend}</td>
+          <td style="text-align:center;">${globalCurso}</td>
+          <td style="text-align:center;">${globalDone}</td>
+          <td>${Number(globalEst).toFixed(3).replace('.', ',')} h</td>
+          <td>${Number(globalReal).toFixed(3).replace('.', ',')} h</td>
+          <td>${globalDif >= 0 ? '+' : ''}${Number(globalDif).toFixed(3).replace('.', ',')} h</td>
+        </tr>
+      </tbody>
+    </table>`;
+
+    excelHTML += `</body></html>`;
+
+    const blob = new Blob([excelHTML], { type: 'application/vnd.ms-excel;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const fecha = new Date().toISOString().slice(0, 10);
+    a.download = `Informe_Tiempos_${fecha}.xls`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    showToast('Excel generado y descargado', 'ok');
+  } catch (err) {
+    console.error(err);
+    showToast('Error al generar Excel: ' + err.message, 'bad');
+  }
+});
+  $('btn-refresh-inf').addEventListener('click', () => {
+    renderInformeBody();
+  });
+
+$('btn-sync-op').addEventListener('click', async () => {
+  const opId = state.operacionActivaAdmin;
+  if (!opId) return showToast('Selecciona una operación', 'bad');
+  const op = getOpById(opId);
+  if (!op) return;
+
+  if (!confirm('¿Sincronizar el catálogo para TODOS los puestos de esta operación?')) return;
+  
+  showToast('Buscando montajes en todos los puestos...', 'warn');
+  let totalAdded = 0;
+  
+  try {
+    // Recorremos TODOS los puestos (Operario 1, Operario 2, etc.)
+    for (const puesto of state.puestos) {
+      const k = puesto.id;
+      const arr = catalogoModeloRol(op.modeloId, k);
+      
+      // Si el catálogo de este puesto está vacío, pasamos al siguiente
+      if (!arr || !arr.length) continue;
+
+      // Buscamos qué montajes ya existen en este puesto para esta operación
+      const existing = (state.montajesAdmin || []).filter(m => m.operacionId === opId && m.puestoId === k);
+      const existingNames = new Set(existing.map(m => m.nombre));
+
+      // Añadimos los que falten
+      for (const c of arr) {
+        if (existingNames.has(c.nombre)) continue;
+        
+        const nuevoId = uid();
+        await setDoc(doc(db, "montajes", nuevoId), {
+          id: nuevoId, 
+          operacionId: opId, 
+          puestoId: k,
+          nombre: c.nombre, 
+          horasEstimadas: c.horasEstimadas, 
+          estado: 'pendiente',
+          tiempoAcumulado: 0, 
+          inicioReal: null,
+          por: null, 
+          porId: null, 
+          primerInicio: null, 
+          alertaDisparada: false
+        });
+        totalAdded++;
+      }
+    }
+    
+    if (totalAdded > 0) {
+      showToast(`¡Sincronizado! Se añadieron ${totalAdded} montajes nuevos en total.`, 'ok');
+    } else {
+      showToast('Todo estaba ya sincronizado en todos los puestos.', 'warn');
+    }
+  } catch (err) {
+    showToast('Error al sincronizar: ' + (err.code || err.message), 'bad');
+  }
+});
+
+// BOTÓN PARA DESCONTAR MINUTOS DE REUNIÓN A LOS MONTAJES YA HECHOS
+$('btn-restar-reunion').addEventListener('click', async () => {
+  const opId = state.operacionActivaAdmin;
+  if (!opId) return showToast('Selecciona una operación', 'bad');
+  
+  let minStr = prompt("¿Cuántos minutos quieres descontar a los últimos montajes terminados?", "10");
+  if (minStr === null) return;
+  let minutos = parseInt(minStr, 10);
+  
+  if (isNaN(minutos) || minutos <= 0) return showToast('Minutos no válidos', 'bad');
+  
+  showToast('Descontando tiempo...', 'warn');
+  let segundosRestantes = minutos * 60;
+  
+  try {
+    const q = query(collection(db, "montajes"), where("operacionId", "==", opId));
+    const snap = await getDocs(q);
+    
+    let montajesHechos = [];
+    snap.forEach(d => {
+      const m = d.data();
+      if (m.estado === 'hecho' && m.primerInicio) {
+         montajesHechos.push({ docId: d.id, ...m });
+      }
+    });
+
+    if (montajesHechos.length === 0) {
+      return showToast('No hay montajes terminados en esta operación.', 'warn');
+    }
+
+    // Ordenamos los montajes por su hora de finalización (el último en terminar primero)
+    montajesHechos.sort((a, b) => {
+      let finA = a.primerInicio + (segundosDeMontaje(a) * 1000);
+      let finB = b.primerInicio + (segundosDeMontaje(b) * 1000);
+      return finB - finA;
+    });
+
+    let montajesModificados = 0;
+
+    // Recorremos los montajes hasta que hayamos descontado todos los minutos
+    for (const m of montajesHechos) {
+  if (segundosRestantes <= 0) break;
+
+  let tiempoActual = segundosDeMontaje(m);
+  let descuentoActualMin = parseNum(m.descuentoReunion) || 0; // Lo que ya tenía
+  
+  if (tiempoActual >= segundosRestantes) {
+    let nuevoTiempo = tiempoActual - segundosRestantes;
+    let minDescontados = segundosRestantes / 60;
+    
+    await updateDoc(doc(db, "montajes", m.docId), { 
+      tiempoAcumulado: nuevoTiempo,
+      descuentoReunion: descuentoActualMin + minDescontados
+    });
+    segundosRestantes = 0;
+    montajesModificados++;
+  } else {
+    segundosRestantes -= tiempoActual;
+    let minDescontados = tiempoActual / 60;
+    
+    await updateDoc(doc(db, "montajes", m.docId), { 
+      tiempoAcumulado: 0,
+      descuentoReunion: descuentoActualMin + minDescontados
+    });
+    montajesModificados++;
+  }
+}
+    
+    if (segundosRestantes > 0) {
+      showToast(`Se descontaron ${minutos - (segundosRestantes/60)} min. No había suficientes horas registradas.`, 'warn');
+    } else {
+      showToast(`Se han descontado ${minutos} min a los últimos ${montajesModificados} montaje(s).`, 'ok');
+    }
+    
+  } catch (err) {
+    console.error(err);
+    showToast('Error al descontar: ' + (err.code || err.message), 'bad');
+  }
+});
+
+$('btn-limpiar-huerfanos').addEventListener('click', async () => {
+  if (!confirm('¿Borrar todos los montajes que pertenecen a operaciones o puestos que ya eliminaste? Esta acción no se puede deshacer.')) return;
+  showToast('Buscando basura...', 'warn');
+  try {
+    const snap = await getDocs(collection(db, "montajes"));
+    let deleted = 0;
+    for (const docSnap of snap.docs) {
+      const m = docSnap.data();
+      const opExiste = state.operaciones.some(o => o.id === m.operacionId);
+      const puestoExiste = state.puestos.some(p => p.id === m.puestoId);
+      
+      if (!opExiste || !puestoExiste) {
+        await deleteDoc(doc(db, "montajes", m.id));
+        deleted++;
+      }
+    }
+    showToast(`¡Limpieza completada! Se borraron ${deleted} montajes huérfanos.`, 'ok');
+    renderInformeBody(); // Refrescamos el informe
+  } catch (err) {
+    showToast('Error al limpiar: ' + (err.code || err.message), 'bad');
+  }
+});
+  // DELEGACIÓN DE CLICKS
+  document.addEventListener('click', async (e) => {
+    const tabRole = e.target.closest('[data-role]');
+    if (tabRole) {
+      state.activeRole = tabRole.getAttribute('data-role');
+      render();
+      return;
+    }
+    const tabRoleSel = e.target.closest('[data-role-select]');
+    if (tabRoleSel) {
+      state.activeRole = tabRoleSel.getAttribute('data-role-select');
+      try { if (currentUser) localStorage.setItem('ultimo_puesto_' + currentUser.id, state.activeRole); } catch (err) {}
+      render();
+      return;
+    }
+    const modoBtn = e.target.closest('[data-modo]');
+    if (modoBtn) {
+      const modo = modoBtn.getAttribute('data-modo');
+      const op = getActiveOpOp();
+      if (!op) return;
+      const modos = op.modos || {};
+      modos[state.activeRole] = modo;
+      try {
+        await updateDoc(doc(db, "operaciones", op.id), { modos });
+      } catch (err) { showToast('Error: ' + (err.code || err.message), 'bad'); }
+      return;
+    }
+    const modeloTab = e.target.closest('[data-modelo]');
+    if (modeloTab) {
+      state.modeloActivoAdmin = modeloTab.getAttribute('data-modelo');
+      saveConfig();
+      render();
+      return;
+    }
+    const opItem = e.target.closest('[data-op]');
+    if (opItem && !e.target.closest('[data-op-act]')) {
+      state.operacionActivaAdmin = opItem.getAttribute('data-op');
+      listenToMontajesAdmin();
+      render();
+      return;
+    }
+
+    const actBtn = e.target.closest('[data-act]');
+    if (actBtn) {
+      await handleMontajeAction(actBtn.getAttribute('data-act'), actBtn.getAttribute('data-id'));
+      return;
+    }
+    const opActBtn = e.target.closest('[data-op-act]');
+    if (opActBtn) {
+      await handleOpAction(opActBtn.getAttribute('data-op-act'), opActBtn.getAttribute('data-id'));
+      return;
+    }
+    const pActBtn = e.target.closest('[data-p-act]');
+    if (pActBtn) {
+      await handlePuestoAction(pActBtn.getAttribute('data-p-act'), pActBtn.getAttribute('data-id'));
+      return;
+    }
+    const uActBtn = e.target.closest('[data-u-act]');
+    if (uActBtn) {
+      await handleUsuarioAction(uActBtn.getAttribute('data-u-act'), uActBtn.getAttribute('data-id'));
+      return;
+    }
+    const modActBtn = e.target.closest('[data-mod-act]');
+    if (modActBtn) {
+      await handleModeloAction(modActBtn.getAttribute('data-mod-act'), modActBtn.getAttribute('data-id'));
+      return;
+    }
+    const catActBtn = e.target.closest('[data-cat-act]');
+    if (catActBtn) {
+      await handleCatalogoAction(catActBtn.getAttribute('data-cat-act'), catActBtn.getAttribute('data-id'));
+      return;
+    }
+    const festActBtn = e.target.closest('[data-fest-act]');
+    if (festActBtn) {
+      if (festActBtn.getAttribute('data-fest-act') === 'del') {
+        const fecha = festActBtn.getAttribute('data-id');
+        if (!confirm('¿Eliminar festivo ' + fecha + '?')) return;
+        state.festivos = state.festivos.filter(f => f.fecha !== fecha);
+        await saveConfig();
+        render();
+      }
+      return;
+    }
+  });
+
+  // HANDLERS
+  async function handleMontajeAction(act, id) {
+    const m = (state.montajesOp || []).concat(state.montajesAdmin || []).find(x => x.id === id);
+    if (!m) return;
+
+if (act === 'start') {
+  showToast('Comprobando...', 'warn');
+
+  // 1. Buscamos en TODA la base de datos si este usuario tiene algún montaje en curso
+  const q = query(collection(db, "montajes"), where("porId", "==", currentUser.id), where("estado", "==", "curso"));
+  const snap = await getDocs(q);
+  
+  let other = null;
+  if (!snap.empty) {
+    const docData = snap.docs[0].data();
+    if (docData.id !== id) {
+      other = docData; // ¡Hay un montaje corriendo en otro sitio!
+    }
+  }
+
+  // 2. Si hay otro montaje corriendo, saltamos el aviso
+  if (other) {
+    const opOther = state.operaciones.find(o => o.id === other.operacionId);
+    const puestoOther = state.puestos.find(p => p.id === other.puestoId);
+    const nombreOp = opOther ? opOther.nombre : 'otra operación';
+    const nombrePuesto = puestoOther ? puestoOther.nombre : 'otro puesto';
+
+    const decision = await preguntarDecision(
+      'Montaje en curso',
+      `Tienes el montaje "${other.nombre}" en curso en la operación "${nombreOp}" (${nombrePuesto}). ¿Qué hacemos con él antes de empezar este?`,
+      { pausar: '⏸ Pausar y continuar', terminar: '✅ Terminar y continuar', cancelar: '✕ Cancelar' }
+    );
+    
+    if (decision === 'cancelar') return;
+    
+    if (decision === 'pausar') {
+      await actualizarMontaje(other.id, {
+        estado: 'pausado',
+        tiempoAcumulado: segundosDeMontaje(other),
+        inicioReal: null
+      });
+    } else if (decision === 'terminar') {
+      await actualizarMontaje(other.id, {
+        estado: 'hecho',
+        tiempoAcumulado: segundosDeMontaje(other),
+        inicioReal: null
+      });
+    }
+  }
+  
+  // 3. Arrancamos el nuevo montaje
+  const upd = {
+    estado: 'curso',
+    inicioReal: Date.now(),
+    por: currentUser.nombre,
+    porId: currentUser.id
+  };
+  if (!m.primerInicio) upd.primerInicio = Date.now();
+  
+  await actualizarMontaje(m.id, upd);
+  try { localStorage.setItem('ultimo_montaje_' + currentUser.id, m.id); } catch (e) {}
+  return;
+}
+
+if (act === 'pause') {
+  await actualizarMontaje(m.id, {
+    estado: 'pausado',
+    tiempoAcumulado: segundosDeMontaje(m),
+    inicioReal: null
+  });
+  try { localStorage.setItem('ultimo_montaje_' + currentUser.id, m.id); } catch (e) {} // <--- AÑADIR
+  return;
+}
+
+if (act === 'stop') {
+  await actualizarMontaje(m.id, {
+    estado: 'hecho',
+    tiempoAcumulado: segundosDeMontaje(m),
+    inicioReal: null
+  });
+  try { localStorage.setItem('ultimo_montaje_' + currentUser.id, m.id); } catch (e) {} // <--- AÑADIR
+  return;
+}
+
+    if (act === 'edit') { editingId = id; render(); return; }
+    if (act === 'cancel-edit') { editingId = null; render(); return; }
+
+if (act === 'save-edit') {
+  const nombreEl = document.querySelector('[data-edit-nombre]');
+  const horasEl = document.querySelector('[data-edit-horas]');
+  const desdeEl = document.querySelector('[data-edit-desde]');
+  const hastaEl = document.querySelector('[data-edit-hasta]');
+  const operarioEl = document.querySelector('[data-edit-operario]');
+  const reunionEl = document.querySelector('[data-edit-reunion]'); // <-- NUEVO
+  
+  if (!nombreEl || !horasEl) return;
+  
+  const nombre = nombreEl.value.trim();
+  let horasStr = horasEl.value.replace(',', '.');
+  const horas = Number(horasStr);
+  const desdeStr = desdeEl ? desdeEl.value : '';
+  const hastaStr = hastaEl ? hastaEl.value : '';
+  
+  if (!nombre) return showToast('Falta el nombre', 'bad');
+  if (!isFinite(horas) || horas < 0) return showToast('Horas est. no válidas', 'bad');
+  
+  let nuevoPor = null;
+  let nuevoPorId = null;
+  if (operarioEl && operarioEl.value) {
+    const u = state.accesos.find(x => (x.id === operarioEl.value || x._docId === operarioEl.value));
+    if (u) {
+      nuevoPor = u.nombre;
+      nuevoPorId = u.id || u._docId;
+    }
+  }
+
+  // NUEVO: Leemos los minutos de reunión
+  let minReunion = 0;
+  if (reunionEl) {
+    minReunion = parseNum(reunionEl.value) || 0;
+  }
+
+  const upd = { 
+    nombre, 
+    horasEstimadas: horas,
+    por: nuevoPor,
+    porId: nuevoPorId,
+    descuentoReunion: minReunion // <-- Guardamos los minutos corregidos
+  };
+
+  // Si tiene horas de inicio y fin válidas, recalculamos el tiempo
+  if (desdeStr && hastaStr && desdeEl && hastaEl) {
+    const pDesde = parseTime(desdeStr);
+    const pHasta = parseTime(hastaStr);
+    
+    if (pDesde && pHasta) {
+      let minDesde = pDesde.h * 60 + pDesde.m;
+      let minHasta = pHasta.h * 60 + pHasta.m;
+      if (minHasta < minDesde) minHasta += 24 * 60; 
+      
+      const segundosReales = (minHasta - minDesde) * 60;
+      let baseDate = m.primerInicio ? new Date(m.primerInicio) : new Date();
+      baseDate.setHours(pDesde.h, pDesde.m, 0, 0);
+      
+      upd.tiempoAcumulado = segundosReales;
+      upd.primerInicio = baseDate.getTime();
+      
+      if (m.estado === 'curso') {
+        upd.estado = 'pausado';
+        upd.inicioReal = null;
+      }
+    }
+  }
+
+  await actualizarMontaje(id, upd);
+  showToast('Montaje y reunión actualizados', 'ok');
+  editingId = null;
+  render();
+  return;
+}
+
+    if (act === 'del') {
+      if (!confirm('¿Eliminar este montaje?')) return;
+      await borrarMontaje(id);
+      return;
+    }
+
+    if (act === 'reopen') {
+      await actualizarMontaje(id, {
+        estado: 'pendiente',
+        tiempoAcumulado: 0,
+        inicioReal: null,
+        por: null,
+        porId: null,
+        primerInicio: null,
+        alertaDisparada: false
+      });
+      return;
+    }
+  }
+
+  async function handleOpAction(act, id) {
+    if (act === 'edit') { editingOpId = id; render(); return; }
+    if (act === 'cancel') { editingOpId = null; render(); return; }
+    if (act === 'save') {
+      const input = document.querySelector('[data-edit-op-nombre]');
+      if (!input) return;
+      const nombre = input.value.trim();
+      if (!nombre) return showToast('Falta el nombre', 'bad');
+      await updateDoc(doc(db, "operaciones", id), { nombre });
+      editingOpId = null;
+      render();
+      return;
+    }
+   if (act === 'del') {
+  if (pendingDeleteOpId !== id) {
+    pendingDeleteOpId = id;
+    render();
+    return;
+  }
+  pendingDeleteOpId = null;
+  try {
+    // Buscar TODOS los montajes de esta operación en la base de datos y borrarlos
+    const q = query(collection(db, "montajes"), where("operacionId", "==", id));
+    const snap = await getDocs(q);
+    for (const d of snap.docs) {
+      await deleteDoc(doc(db, "montajes", d.id));
+    }
+    // Ahora borramos la operación
+    await deleteDoc(doc(db, "operaciones", id));
+    showToast('Operación y sus montajes eliminados', 'ok');
+  } catch (err) {
+    showToast('Error: ' + (err.code || err.message), 'bad');
+  }
+  render();
+  return;
+}
+  }
+
+  async function handlePuestoAction(act, id) {
+    if (act === 'edit') { editingPuestoId = id; render(); return; }
+    if (act === 'cancel') { editingPuestoId = null; render(); return; }
+    if (act === 'save') {
+      const input = document.querySelector('[data-edit-p-nombre]');
+      if (!input) return;
+      const nombre = input.value.trim();
+      if (!nombre) return showToast('Falta el nombre', 'bad');
+      state.puestos = state.puestos.map(p => p.id === id ? { ...p, nombre } : p);
+      await saveConfig();
+      editingPuestoId = null;
+      render();
+      return;
+    }
+if (act === 'del') {
+  if (pendingDeletePuestoId !== id) {
+    pendingDeletePuestoId = id;
+    render();
+    return;
+  }
+  pendingDeletePuestoId = null;
+  try {
+    // Buscar TODOS los montajes de este puesto en la base de datos y borrarlos
+    const q = query(collection(db, "montajes"), where("puestoId", "==", id));
+    const snap = await getDocs(q);
+    for (const d of snap.docs) {
+      await deleteDoc(doc(db, "montajes", d.id));
+    }
+    // Ahora borramos el puesto
+    state.puestos = state.puestos.filter(p => p.id !== id);
+    if (state.activeRole === id) state.activeRole = state.puestos[0]?.id || 'o1';
+    await saveConfig();
+    showToast('Puesto y sus montajes eliminados', 'ok');
+  } catch (err) {
+    showToast('Error: ' + (err.code || err.message), 'bad');
+  }
+  render();
+  return;
+}
+  }
+
+  async function handleUsuarioAction(act, id) {
+    if (act === 'edit') { editingUserId = id; render(); return; }
+    if (act === 'cancel') { editingUserId = null; render(); return; }
+    if (act === 'save') {
+      const nomEl = document.querySelector('[data-edit-u-nombre]');
+      const codEl = document.querySelector('[data-edit-u-codigo]');
+      const pinEl = document.querySelector('[data-edit-u-pin]');
+      if (!nomEl || !codEl || !pinEl) return;
+      const nombre = nomEl.value.trim();
+      const codigo = codEl.value.trim();
+      const pin = pinEl.value.trim();
+      if (!codigo || !pin) return showToast('Código y PIN obligatorios', 'bad');
+      if (state.accesos.some(u => u.id !== id && u.codigo === codigo)) return showToast('Código duplicado', 'bad');
+      try {
+        await updateDoc(doc(db, "usuarios", id), { nombre: nombre || 'Operario', codigo, pin });
+      } catch (err) {
+        return showToast('Error: ' + (err.code || err.message), 'bad');
+      }
+      editingUserId = null;
+      render();
+      return;
+    }
+    if (act === 'del') {
+      if (!confirm('¿Eliminar este usuario?')) return;
+      try {
+        await deleteDoc(doc(db, "usuarios", id));
+        showToast('Usuario eliminado', 'ok');
+      } catch (err) {
+        showToast('Error: ' + (err.code || err.message), 'bad');
+      }
+      return;
+    }
+  }
+
+  async function handleModeloAction(act, id) {
+    if (act === 'edit') { editingModeloId = id; render(); return; }
+    if (act === 'cancel') { editingModeloId = null; render(); return; }
+    if (act === 'save') {
+      const input = document.querySelector('[data-edit-mod-nombre]');
+      if (!input) return;
+      const nuevo = input.value.trim().toLowerCase();
+      if (!nuevo) return showToast('Falta el nombre', 'bad');
+      if (nuevo !== id && state.modelos.includes(nuevo)) return showToast('Ese modelo ya existe', 'bad');
+      state.modelos = state.modelos.map(m => m === id ? nuevo : m);
+      if (state.catalogo[id]) {
+        state.catalogo[nuevo] = state.catalogo[id];
+        delete state.catalogo[id];
+      }
+      if (state.modeloActivoAdmin === id) state.modeloActivoAdmin = nuevo;
+      for (const op of state.operaciones) {
+        if (op.modeloId === id) {
+          try { await updateDoc(doc(db, "operaciones", op.id), { modeloId: nuevo }); } catch (e) {}
+        }
+      }
+      await saveConfig();
+      editingModeloId = null;
+      render();
+      return;
+    }
+    if (act === 'del') {
+      if (pendingDeleteModeloId !== id) {
+        pendingDeleteModeloId = id;
+        render();
+        return;
+      }
+      pendingDeleteModeloId = null;
+      if (state.operaciones.some(o => o.modeloId === id)) {
+        showToast('Hay operaciones con este modelo. Elimínalas primero.', 'bad');
+        render();
+        return;
+      }
+      state.modelos = state.modelos.filter(m => m !== id);
+      delete state.catalogo[id];
+      await saveConfig();
+      render();
+      return;
+    }
+  }
+
+  async function handleCatalogoAction(act, id) {
+    const mid = state.modeloActivoAdmin;
+    const k = state.activeRole;
+    if (act === 'edit') { editingCatId = id; render(); return; }
+    if (act === 'cancel') { editingCatId = null; render(); return; }
+    if (act === 'save') {
+      const nomEl = document.querySelector('[data-cat-edit-nombre]');
+      const horEl = document.querySelector('[data-cat-edit-horas]');
+      if (!nomEl || !horEl) return;
+      const nombre = nomEl.value.trim();
+      const horas = parseNum(horEl.value);
+      if (!nombre) return showToast('Falta el nombre', 'bad');
+      if (!isFinite(horas) || horas < 0) return showToast('Horas no válidas', 'bad');
+      const arr = (state.catalogo[mid] && state.catalogo[mid][k]) || [];
+      state.catalogo[mid][k] = arr.map(item =>
+        item.id === id ? { ...item, nombre, horasEstimadas: horas } : item
+      );
+      await saveConfig();
+      editingCatId = null;
+      render();
+      return;
+    }
+    if (act === 'del') {
+      if (!confirm('¿Eliminar del catálogo?')) return;
+      const arr = (state.catalogo[mid] && state.catalogo[mid][k]) || [];
+      state.catalogo[mid][k] = arr.filter(item => item.id !== id);
+      await saveConfig();
+      render();
+      return;
+    }
+  }
+
+  // TICK: cronómetros, alarma y transición automática
+  function startTick() {
+  if (window.__tickInterval) clearInterval(window.__tickInterval);
+  window.__tickInterval = setInterval(() => {
+    
+    // --- NUEVO: ACTUALIZAR RELOJ DEL HEADER ---
+    const now = new Date();
+    const hh = pad(now.getHours());
+    const mm = pad(now.getMinutes());
+    const ss = pad(now.getSeconds());
+    const dd = pad(now.getDate());
+    const mo = pad(now.getMonth() + 1);
+    const yyyy = now.getFullYear();
+    
+    const timeEl = $('header-time');
+    if (timeEl) timeEl.textContent = `${hh}:${mm}:${ss}`;
+    
+    const dateEl = $('header-date');
+    if (dateEl) dateEl.textContent = `${dd}/${mo}/${yyyy}`;
+    // ------------------------------------------
+
+    // 1. Actualizar cronómetros de cada montaje individual
+    document.querySelectorAll('[data-live]').forEach(el => {
+      // ... (el resto del código de startTick sigue igual)
+        const id = el.getAttribute('data-live');
+        const m = ((state.montajesOp || []).concat(state.montajesAdmin || []))
+          .find(x => x.id === id);
+        if (m) el.textContent = fmtCrono(segundosDeMontaje(m));
+      });
+      // Actualizar el tiempo real (Mío y de Otros) en vivo
+document.querySelectorAll('[data-live-mio]').forEach(el => {
+  const k = el.getAttribute('data-live-mio');
+  const ms = montajesActiveOp(k);
+  const mio = ms.filter(m => esMio(m)).reduce((s, m) => s + segundosDeMontaje(m), 0);
+  el.textContent = fmtH(mio / 3600);
+});
+
+document.querySelectorAll('[data-live-otros]').forEach(el => {
+  const k = el.getAttribute('data-live-otros');
+  const ms = montajesActiveOp(k);
+  const otros = ms.filter(m => !esMio(m)).reduce((s, m) => s + segundosDeMontaje(m), 0);
+  el.textContent = `Otros: ${fmtH(otros / 3600)}`;
+});
+      checkAlarmas();
+      tickAutoTransition();
+    }, 1000);
+  }
+
+  const autoFinishing = new Set();
+let __isTransitioning = false;
+
+function tickAutoTransition() {
+  if (__isTransitioning) return;
+  if (!currentUser || currentUser.esAdmin) return;
+  if (!state.montajesSync) return; // esperar datos confirmados por el servidor
+  if (!state.montajesOp || !state.montajesOp.length) return;
+  const k = state.activeRole;
+  const op = getActiveOpOp();
+  if (!op || !op.modos || op.modos[k] !== 'auto') return;
+
+  const active = state.montajesOp.find(m => m.puestoId === k && m.estado === 'curso' && esMio(m));
+  if (!active || !active.inicioReal) return;
+  const ahora = Date.now();
+  if (active.inicioReal > ahora) {
+    updateDoc(doc(db, "montajes", active.id), { inicioReal: ahora });
+    return;
+  }
+
+  // Límite de 7,75 h (menos reunión) del DÍA en que arrancó el montaje activo
+  const limiteSeg = (7.75 * 3600) - ((state.reunionMinutos || 0) * 60);
+  const dia = new Date(active.inicioReal);
+  dia.setHours(0, 0, 0, 0);
+  const desde = dia.getTime();
+  dia.setDate(dia.getDate() + 1);
+  const hasta = dia.getTime();
+  const inicios = state.montajesOp
+    .filter(m => m.puestoId === k && esMio(m) && m.primerInicio >= desde && m.primerInicio < hasta)
+    .map(m => m.primerInicio);
+  const limiteMs = Math.min(active.inicioReal, ...inicios) + limiteSeg * 1000;
+  const tope = Math.min(ahora, limiteMs);
+
+  const pendientes = state.montajesOp
+    .filter(m => m.puestoId === k && m.estado === 'pendiente' && (!m.porId || m.porId === currentUser.id))
+    .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), undefined, { numeric: true, sensitivity: 'base' }));
+
+  // Recorremos la cadena de montajes que ya deberían haber terminado
+  const cambios = new Map();
+  let cur = active, inicio = active.inicioReal;
+  while (cur) {
+    const est = (parseNum(cur.horasEstimadas) || 0) * 3600;
+    if (est <= 0) break;
+    const fin = inicio + Math.max(0, est - (cur.tiempoAcumulado || 0)) * 1000;
+    if (fin > tope) break;
+    cambios.set(cur.id, { ...cambios.get(cur.id), estado: 'hecho', tiempoAcumulado: est, inicioReal: null });
+    cur = pendientes.shift();
+    if (cur) {
+      inicio = fin;
+      const upd = { estado: 'curso', inicioReal: fin, por: currentUser.nombre, porId: currentUser.id };
+      if (!cur.primerInicio) upd.primerInicio = fin;
+      cambios.set(cur.id, upd);
+    }
+  }
+
+  const finJornada = !!cur && ahora >= limiteMs;
+  if (finJornada) {
+    cambios.set(cur.id, { ...cambios.get(cur.id), estado: 'pausado', inicioReal: null,
+      tiempoAcumulado: (cur.tiempoAcumulado || 0) + Math.max(0, limiteMs - inicio) / 1000 });
+  }
+  if (!cambios.size) return;
+
+  __isTransitioning = true;
+  const lote = writeBatch(db);
+  cambios.forEach((datos, id) => lote.update(doc(db, "montajes", id), datos));
+  lote.commit().catch(err => {
+    console.error("Error en transición:", err);
+    showToast('No se pudo guardar: ' + (err.code || err.message), 'bad');
+  });
+  if (finJornada) showToast('Jornada de 7,75h completada. Cronómetro pausado.', 'ok');
+  else if (!cur) showToast('No hay más montajes pendientes.', 'warn');
+  setTimeout(() => { __isTransitioning = false; }, 800);
+}
+
+  function autoFinishMontaje(m) {
+  if (autoFinishing.has(m.id)) return;
+  autoFinishing.add(m.id);
+  
+  // Calculamos cuánto tiempo ha pasado
+  let seg = segundosDeMontaje(m);
+  let estSeg = (parseNum(m.horasEstimadas) || 0) * 3600;
+  
+  // Si el tiempo real supera al estimado (porque el móvil se bloqueó o la app estuvo en segundo plano),
+  // lo limitamos al tiempo estimado para que no salga "Excedido" de forma injusta.
+  if (estSeg > 0 && seg > estSeg) {
+    seg = estSeg;
+  }
+
+  updateDoc(doc(db, "montajes", m.id), {
+    estado: 'hecho',
+    tiempoAcumulado: seg,
+    inicioReal: null
+  }).then(() => {
+    autoFinishing.delete(m.id);
+    autoStartNext();
+  }).catch(() => autoFinishing.delete(m.id));
+}
+
+  function autoStartNext() {
+  if (!currentUser || currentUser.esAdmin) return;
+  if (!state.montajesOp) return;
+  const k = state.activeRole;
+  const op = getActiveOpOp();
+  if (!op || !op.modos || op.modos[k] !== 'auto') return;
+  
+  // Si ya hay uno en curso, no arrancar otro
+  if (state.montajesOp.some(m => m.puestoId === k && m.estado === 'curso')) return;
+  
+  // ORDENAR LOS PENDIENTES POR NOMBRE ANTES DE ELEGIR EL SIGUIENTE
+  const pendientes = state.montajesOp
+    .filter(m => m.puestoId === k && m.estado === 'pendiente' && (!m.porId || m.porId === currentUser.id))
+    .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), undefined, { numeric: true, sensitivity: 'base' }));
+
+  const next = pendientes[0];
+  if (!next) return;
+  
+  const upd = {
+    estado: 'curso',
+    inicioReal: Date.now(),
+    por: currentUser.nombre,
+    porId: currentUser.id
+  };
+  if (!next.primerInicio) upd.primerInicio = Date.now();
+  updateDoc(doc(db, "montajes", next.id), upd);
+}
+
+  // INFORME
+  function populateInformeSelects() {
+    const selOp = $('inf-op');
+    if (selOp) {
+      const prev = infFiltroOp || selOp.value;
+      let html = '<option value="">Todas las operaciones</option>';
+      state.operaciones.forEach(o => {
+        html += `<option value="${esc(o.id)}" ${o.id === prev ? 'selected' : ''}>${getModelName(o.modeloId)} · ${esc(o.nombre)}</option>`;
+      });
+      selOp.innerHTML = html;
+      infFiltroOp = selOp.value;
+    }
+    const selU = $('inf-usuario');
+    if (selU) {
+      const prev = infFiltroUsuario || selU.value;
+      let html = '<option value="">Todos los usuarios</option>';
+      state.accesos.forEach(u => {
+        html += `<option value="${esc(u.id)}" ${u.id === prev ? 'selected' : ''}>${esc(u.nombre)}</option>`;
+      });
+      selU.innerHTML = html;
+      infFiltroUsuario = selU.value;
+    }
+  }
+
+  async function renderInformeBody() {
+  const cont = $('informe-body');
+  if (!cont) return;
+  cont.innerHTML = '<p class="hint">Cargando…</p>';
+  try {
+    const filters = [];
+    if (infFiltroOp) filters.push(where("operacionId", "==", infFiltroOp));
+    if (infFiltroUsuario) filters.push(where("porId", "==", infFiltroUsuario));
+    let snap;
+    if (filters.length) {
+      snap = await getDocs(query(collection(db, "montajes"), ...filters));
+    } else {
+      snap = await getDocs(collection(db, "montajes"));
+    }
+    const all = [];
+    snap.forEach(d => all.push(d.data()));
+    
+    const byOp = {};
+    all.forEach(m => {
+      const workerName = m.por ? `👤 ${m.por}` : (state.puestos.find(p => p.id === m.puestoId)?.nombre || '(Puesto eliminado)');
+      if (!byOp[m.operacionId]) byOp[m.operacionId] = {};
+      if (!byOp[m.operacionId][workerName]) byOp[m.operacionId][workerName] = [];
+      byOp[m.operacionId][workerName].push(m);
+    });
+    
+    if (!Object.keys(byOp).length) {
+      cont.innerHTML = '<p class="hint">Sin montajes que mostrar.</p>';
+      return;
+    }
+    
+    let html = '';
+    
+    const sortedOpIds = Object.keys(byOp).sort((a, b) => {
+      const opA = getOpById(a), opB = getOpById(b);
+      return String(opA ? opA.nombre : 'ZZZ').localeCompare(String(opB ? opB.nombre : 'ZZZ'), undefined, { numeric: true });
+    });
+
+    sortedOpIds.forEach(opId => {
+      const op = getOpById(opId);
+      const opName = op ? op.nombre : '(Operación eliminada)';
+      const badgeHtml = op 
+        ? `<span class="modelo-badge">${esc(getModelName(op.modeloId))}</span>` 
+        : `<span class="modelo-badge" style="background:var(--bad);">Eliminada</span>`;
+      
+      html += `<div class="inf-op">${badgeHtml}${esc(opName)}</div>`;
+      
+      const sortedWorkers = Object.keys(byOp[opId]).sort((a, b) => {
+        return String(a).localeCompare(String(b), undefined, { numeric: true });
+      });
+
+      sortedWorkers.forEach(workerName => {
+        const ms = byOp[opId][workerName];
+        const msCalc = ms.filter(m => m.estado === 'hecho' || m.estado === 'curso' || m.estado === 'pausado');
+        
+        const realH = msCalc.reduce((s, m) => s + segundosDeMontaje(m), 0) / 3600;
+const estH = ms.reduce((s, m) => s + (parseNum(m.horasEstimadas) || 0), 0);
+const done = ms.filter(m => m.estado === 'hecho').length;
+
+// Calculamos la reunión total del trabajador
+const reunionMin = ms.reduce((s, m) => s + (parseNum(m.descuentoReunion) || 0), 0);
+const reunionH = reunionMin / 60;
+
+const dif = estH - realH; // La diferencia sigue siendo de producción pura
+const difCls = dif >= 0 ? 'diff-pos' : 'diff-neg';
+const difTxt = (dif >= 0 ? '+' : '') + fmtH3(dif);
+
+// NUEVO: Calculamos el total y lo ponemos en grande
+let realDisplay = '';
+if (reunionH > 0) {
+  let totalH = realH + reunionH;
+  realDisplay = `<b>${fmtH3(totalH)}</b><br><span style="font-size:0.7rem; color:var(--muted); font-weight:600; white-space:nowrap;">(${fmtH3(realH)} + ${fmtH3(reunionH)}☕)</span>`;
+} else {
+  realDisplay = `<b>${fmtH3(realH)}</b>`;
+}
+
+html += `<div class="tabla-container" style="margin-bottom:8px;">
+  <table class="tabla-informe">
+    <thead>
+      <tr>
+        <th>Trabajador / Puesto</th>
+        <th>Hechos</th>
+        <th>Est.</th>
+        <th>Real</th>
+        <th>Dif.</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>${esc(workerName)}</b></td>
+        <td>${done}/${ms.length}</td>
+        <td>${fmtH3(estH)}</td>
+        <td>${realDisplay}</td> <!-- CAMBIADO AQUÍ -->
+        <td class="${difCls}">${difTxt}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>`;
+        
+        let detailsHtml = `<details style="margin-bottom:24px; background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:12px 14px;">
+          <summary style="cursor:pointer; font-weight:800; font-size:0.85rem; color:var(--primary); outline:none;">
+            Ver montajes de ${esc(workerName)}
+          </summary>
+          <div class="tabla-container" style="margin-top:12px; border:none;">
+            <table class="tabla-informe">
+      <thead>
+        <tr>
+          <th>Montaje</th>
+          <th>Puesto</th>
+          <th>Estado</th>
+          <th>Inicio</th> <!-- NUEVO -->
+          <th>Fin</th>    <!-- NUEVO -->
+          <th>Est.</th>
+          <th>Real</th>
+          <th>Dif.</th>
+        </tr>
+      </thead>
+      <tbody>`;
+
+const msOrdenados = [...ms].sort((a, b) => {
+  const orden = { 'curso': 1, 'pausado': 2, 'pendiente': 3, 'hecho': 4 };
+  const diffEstado = orden[a.estado] - orden[b.estado];
+  if (diffEstado !== 0) return diffEstado;
+  return String(a.nombre).localeCompare(String(b.nombre), undefined, { numeric: true });
+});
+
+msOrdenados.forEach(m => {
+  const rS = segundosDeMontaje(m);
+  const rH = rS / 3600;
+  const eH = parseNum(m.horasEstimadas) || 0;
+  const d = eH - rH;
+  let dStr = '—', dCls = '';
+  
+  if (m.primerInicio && eH > 0) {
+    if (d > 0.0001) { dStr = '+' + fmtH3(d); dCls = 'diff-pos'; }
+    else if (d < -0.0001) { dStr = fmtH3(d); dCls = 'diff-neg'; }
+    else dStr = '0,000';
+  }
+  
+  let estadoTxt = m.estado === 'curso' ? 'En curso' : m.estado === 'pausado' ? 'Pausado' : m.estado === 'hecho' ? 'Hecho' : 'Pendiente';
+  let colorEst = m.estado === 'curso' || m.estado === 'pausado' ? 'var(--warn)' : m.estado === 'hecho' ? 'var(--ok)' : 'var(--muted)';
+  const pName = state.puestos.find(p => p.id === m.puestoId)?.nombre || '—';
+
+  // NUEVO: Calcular Inicio y Fin
+  let startStr = '—';
+  let endStr = '—';
+  if (m.primerInicio) {
+     let dStart = new Date(m.primerInicio);
+     startStr = pad(dStart.getDate()) + '/' + pad(dStart.getMonth()+1) + ' ' + pad(dStart.getHours()) + ':' + pad(dStart.getMinutes());
+     
+     if (m.estado === 'hecho' || m.estado === 'pausado') {
+       let dEnd = new Date(m.primerInicio + (rS * 1000));
+       endStr = pad(dEnd.getDate()) + '/' + pad(dEnd.getMonth()+1) + ' ' + pad(dEnd.getHours()) + ':' + pad(dEnd.getMinutes());
+     } else if (m.estado === 'curso') {
+       endStr = 'En curso';
+     }
+  }
+
+  // Tiempo real y el café si tiene reunión
+  let mReunion = parseNum(m.descuentoReunion) || 0;
+  let realDisplay = m.primerInicio ? fmtH3(rH) : '—';
+  if (mReunion > 0) {
+     realDisplay += `<br><span style="font-size:0.7rem; color:var(--warn); font-weight:800; white-space:nowrap;">+${fmtH3(mReunion/60)}☕</span>`;
+  }
+
+  detailsHtml += `<tr>
+    <td style="font-size:0.8rem; max-width:100px;">${esc(m.nombre)}</td>
+    <td style="font-size:0.75rem; color:var(--text);">${esc(pName)}</td>
+    <td style="font-size:0.75rem; color:${colorEst}; font-weight:800;">${estadoTxt}</td>
+    <td style="font-size:0.75rem; color:var(--muted);">${startStr}</td> <!-- NUEVO -->
+    <td style="font-size:0.75rem; color:var(--muted);">${endStr}</td>   <!-- NUEVO -->
+    <td>${eH > 0 ? fmtH3(eH) : '—'}</td>
+    <td>${realDisplay}</td>
+    <td class="${dCls}">${dStr}</td>
+  </tr>`;
+});
+        
+        detailsHtml += `</tbody></table></div></details>`;
+        html += detailsHtml;
+      });
+    });
+
+    let globalEst = 0, globalReal = 0, globalDone = 0, globalTotal = 0, globalPend = 0, globalCurso = 0;
+    all.forEach(m => {
+      globalTotal++;
+      if (m.estado === 'hecho') globalDone++;
+      else if (m.estado === 'curso' || m.estado === 'pausado') globalCurso++;
+      else globalPend++;
+      
+      globalEst += Number(m.horasEstimadas) || 0;
+      
+      if (m.estado !== 'pendiente') {
+        globalReal += segundosDeMontaje(m) / 3600;
+      }
+    });
+    
+    const globalDif = globalEst - globalReal;
+    const gDifCls = globalDif >= 0 ? 'diff-pos' : 'diff-neg';
+    const gDifTxt = (globalDif >= 0 ? '+' : '') + fmtH3(globalDif);
+
+    html += `<div class="card" style="border-color:var(--primary); margin-top:30px; box-shadow: 0 4px 12px rgba(6,182,212,0.2); overflow-x:auto;">
+      <h2 style="color:var(--primary); margin-bottom:12px; text-align:center;">📊 TOTALES GLOBALES (Filtro actual)</h2>
+      <div class="tabla-container" style="border:none;">
+        <table class="tabla-informe">
+          <thead>
+            <tr>
+              <th>Total</th>
+              <th>Pendientes</th>
+              <th>En curso/Pausa</th>
+              <th>Hechos</th>
+              <th>Est. Total</th>
+              <th>Real Total</th>
+              <th>Dif. Global</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr style="background:var(--bg); font-size: 1rem;">
+              <td><b>${globalTotal}</b></td>
+              <td style="color:var(--muted); font-weight:800;">${globalPend}</td>
+              <td style="color:var(--warn); font-weight:800;">${globalCurso}</td>
+              <td style="color:var(--ok); font-weight:800;">${globalDone}</td>
+              <td><b>${fmtH3(globalEst)}</b></td>
+              <td><b>${fmtH3(globalReal)}</b></td>
+              <td class="${gDifCls}"><b>${gDifTxt}</b></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+
+    cont.innerHTML = html;
+  } catch (err) {
+    cont.innerHTML = `<p class="alert bad">Error: ${esc(err.code || err.message)}</p>`;
+  }
+}
+
+  // ===== AVISOS NATIVOS (solo dentro del APK) =====
+  const LN = window.Capacitor?.Plugins?.LocalNotifications;
+  let firmaAvisos = null, avisosListos = false, programando = false;
+
+  async function prepararAvisos() {
+    let p = await LN.checkPermissions();
+    if (p.display !== 'granted') p = await LN.requestPermissions();
+    if (p.display !== 'granted') return showToast('Activa las notificaciones para la alarma', 'bad');
+    const ex = await LN.checkExactNotificationSetting();
+    if (ex.exact_alarm !== 'granted') await LN.changeExactNotificationSetting();
+    await LN.createChannel({ id: 'alarma_vib', name: 'Alarma con vibración', importance: 5, vibration: true });
+    await LN.createChannel({ id: 'alarma_sin', name: 'Alarma sin vibración', importance: 5, vibration: false });
+    avisosListos = true;
+  }
+
+  function calcularAvisos() {
+    if (!currentUser || currentUser.esAdmin || !state.alarma?.activa) return [];
+    const k = state.activeRole;
+    const act = (state.montajesOp || []).find(m => m.puestoId === k && m.estado === 'curso' && esMio(m));
+    if (!act || !act.inicioReal) return [];
+    const auto = getActiveOpOp()?.modos?.[k] === 'auto';
+    const dia = new Date(act.inicioReal); dia.setHours(0, 0, 0, 0);
+    const inicios = state.montajesOp
+      .filter(m => m.puestoId === k && esMio(m) && m.primerInicio >= dia.getTime() && m.primerInicio < dia.getTime() + 86400000)
+      .map(m => m.primerInicio);
+    const limite = auto
+      ? Math.min(act.inicioReal, ...inicios) + (7.75 * 3600 - (state.reunionMinutos || 0) * 60) * 1000
+      : Infinity;
+    const cola = auto ? state.montajesOp
+      .filter(m => m.puestoId === k && m.estado === 'pendiente' && (!m.porId || m.porId === currentUser.id))
+      .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), undefined, { numeric: true, sensitivity: 'base' })) : [];
+    const lista = [];
+    let m = act, inicio = act.inicioReal;
+    while (m && lista.length < 40) {
+      const est = (parseNum(m.horasEstimadas) || 0) * 3600;
+      if (est <= 0) break;
+      const fin = inicio + Math.max(0, est - (m.tiempoAcumulado || 0)) * 1000;
+      if (fin > limite) break;
+      lista.push({ at: fin - (state.alarma.minutos || 0) * 60000, body: `${m.nombre}: termina en ${state.alarma.minutos || 0} min` });
+      inicio = fin;
+      m = cola.shift();
+    }
+    if (limite !== Infinity) lista.push({ at: limite, body: 'Jornada completada' });
+    return lista;
+  }
+
+  async function sincronizarAvisos() {
+    if (!avisosListos || programando) return;
+    // Sin datos confirmados no tocamos lo ya programado
+    if (currentUser && !currentUser.esAdmin && !state.montajesSync) return;
+    const lista = calcularAvisos();
+    const canal = state.alarma?.vibracion ? 'alarma_vib' : 'alarma_sin';
+    const firma = JSON.stringify([canal, lista]);
+    if (firma === firmaAvisos) return;
+    programando = true;
+    try {
+      await LN.cancel({ notifications: Array.from({ length: 60 }, (_, i) => ({ id: 1000 + i })) });
+      const futuros = lista.filter(a => a.at > Date.now() + 1000);
+      if (futuros.length) await LN.schedule({ notifications: futuros.map((a, i) => ({
+        id: 1000 + i, title: 'Control de tiempo', body: a.body, channelId: canal,
+        schedule: { at: new Date(a.at), allowWhileIdle: true }
+      })) });
+      firmaAvisos = firma;
+    } catch (e) { console.warn('Avisos:', e); }
+    programando = false;
+  }
+
+  if (LN) prepararAvisos().then(() => setInterval(sincronizarAvisos, 1000)).catch(e => console.warn('Avisos:', e));
+
+  // ============================================================
+  // [FIX] ARRANQUE REAL: signInAnonymously + listenToFirebase
+  // ============================================================
+  (async () => {
+    try {
+      await signInAnonymously(auth);
+      window.__step = 'autenticado (anónimo)';
+    } catch (e) {
+      console.warn('Auth anónima falló (reglas abiertas?):', e);
+      window.__lastError = 'auth: ' + (e.code || e.message || 'error');
+    }
+    listenToFirebase();
+  })();
+
+
+</script>
+</body>
+</html>
